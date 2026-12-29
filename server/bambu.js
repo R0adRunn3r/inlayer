@@ -63,13 +63,13 @@ async function slicerMessage(folder) {
   }
 }
 
-function findProblems({ filament, layers, covered }, { name, mode, pauseZ }, pauses) {
+function findProblems({ filament, layers, covered }, { name, mode, pauseZ, cavity }, pauses) {
   const problems = [];
   if (filament > 0.01) problems.push({ key: 'check.filled', name, value: filament });
   if (!layers) problems.push({ key: 'check.missing', name });
   if (mode === 'closed' && !pauses.some(({ z }) => Math.abs(z - pauseZ) < 0.01)) {
     problems.push({ key: 'check.noPause', name, value: pauseZ });
   }
-  if (mode !== 'top' && layers && !covered) problems.push({ key: 'check.uncovered', name });
+  if (mode !== 'top' && !cavity && layers && !covered) problems.push({ key: 'check.uncovered', name });
   return problems;
 }

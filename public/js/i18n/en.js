@@ -12,6 +12,7 @@ export default {
   'home.source': 'Source code on GitHub',
   'home.feedback': 'Report a bug or suggest an idea',
   'home.donate': 'Buy me a coffee',
+  'home.moreTools': 'More tools at punktomato.com',
   'home.language': 'Language',
   'home.examples': 'Start from an example',
   'home.examplesHint': 'Ready to print, with the inserts already in place. The bevelled edge marks the top.',
@@ -32,6 +33,9 @@ export default {
   'faq.magnets': 'Can I put magnets inside a print?',
   'faq.magnetsAnswer':
     'Yes. The safest way is an open pocket: glue the magnet in after printing. In a closed pocket it goes in during the pause, and it can jump onto the metal parts of the print head. Check its polarity, glue it down, let the glue set, and stay until two layers cover it. Magnets are dangerous if swallowed: keep them away from children.',
+  'faq.pause': 'My model already has the pocket. Can I add just the pause?',
+  'faq.pauseAnswer':
+    'Yes. When you open a model, Inlayer looks for closed pockets, measures them and suggests what fits. One click adds the pause at the right layer. For an STL it tells you the layer.',
   'faq.slicers': 'Does it work with OrcaSlicer, PrusaSlicer or Cura?',
   'faq.slicersAnswer':
     'Yes, with STL files. Inlayer cuts the pocket and tells you the height, and you add the pause in your slicer. Check in the preview that the pocket is empty, because a slicer may fill closed holes. Pauses are added for you only in Bambu Studio projects.',
@@ -69,6 +73,9 @@ export default {
   'view.hintNext': 'Click where the next insert goes, or press Esc to cancel.',
   'view.hintMove': 'Drag the arrows or the centre of the insert to move it. Drag anywhere else to rotate.',
 
+  'view.hintFound': 'The pockets found in the model are in orange. Click the model to cut a new one.',
+  'view.hintCavity': 'This pocket is part of the model, so it stays where it is. Drag to rotate the view.',
+
   'file.open': 'Open another',
   'file.home': 'Home',
   'file.plate': 'Plate',
@@ -82,7 +89,22 @@ export default {
   'layers.turnX': 'Turn around X',
   'layers.turnY': 'Turn around Y',
 
+  'cavity.one': 'Pocket found in the model',
+  'cavity.many': '{count} pockets found in the model',
+  'cavity.circle': 'Round, {w} mm wide and {h} mm high',
+  'cavity.hex': 'Hexagonal, {w} mm wide and {h} mm high',
+  'cavity.rect': 'Rectangular, {w} by {d} mm and {h} mm high',
+  'cavity.count': '({count} pockets)',
+  'cavity.suits': 'It looks made for:',
+  'cavity.add': 'Add a pause at layer {layers}',
+  'cavity.inSlicer': 'In your slicer, add a pause:',
+  'cavity.pauseAt': 'at {height}, before layer {layer}',
+  'cavity.show': 'See the details',
+  'cavity.paused': 'Pause already in place',
+  'cavity.pausedAt': 'This model has closed pockets, and the print already pauses to fill them (layer {layers}).',
+
   'inserts.title': 'Inserts',
+  'inserts.or': 'Or cut a new pocket',
   'inserts.add': 'Add another',
   'inserts.remove': 'Remove',
   'inserts.cancel': 'Cancel',
@@ -138,6 +160,8 @@ export default {
   'position.noFix': 'Nothing fits near here',
 
   'fit.ok': 'Fits well',
+  'fit.cavity': 'Fits in the pocket of the model',
+  'fit.tooBig': 'Too big for the pocket of the model',
   'fit.moved': 'Fits, {distance} from where you clicked',
   'fit.outside': 'Outside the model',
   'fit.breaksOut': 'Does not fit: it breaks through the surface',
@@ -168,6 +192,8 @@ export default {
 
   'tip.magnet':
     'An open pocket is safer: glue the magnet in after printing. In a closed one it can jump onto the metal parts of the print head. Keep it low, where the plate helps hold it. Measure it and check its polarity first. Heat can weaken it.',
+  'tip.magnetCavity':
+    'When the print resumes, the magnet can jump onto the metal parts of the print head. Measure it and check its polarity first. Heat can weaken it.',
   'tip.magnetOpen':
     'Goes in after printing, so the printer does not pause. Measure your magnet first, because real sizes vary, and hold it with a drop of glue.',
   'tip.open': 'Goes in after printing, so the printer does not pause. Hold it with a drop of glue.',
@@ -188,11 +214,12 @@ export default {
   'action.downloadProject': 'Download the project',
   'action.downloadStl': 'Download the STL',
   'action.working': 'Working…',
-  'action.fixFirst': 'Move or remove the inserts marked in red first.',
+  'action.fixFirst': 'Fix or remove the inserts marked in red first.',
   'action.opened': 'Opening “{file}” in Bambu Studio. Slice it and check the preview before printing.',
   'action.downloaded': 'Downloaded “{file}”. Slice it and check the preview before printing.',
 
   'output.suffix': 'with pockets',
+  'output.paused': 'with pauses',
   'output.pause': 'pause at layer {layers}',
 
   'check.ok': 'The G-code is right: pockets are empty and pauses are in place.',

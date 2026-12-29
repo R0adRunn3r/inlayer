@@ -11,6 +11,7 @@ import { checkProject, findBambu, runBambu } from '../server/bambu.js';
 import { analyseGcode } from '../server/gcode.js';
 import {
   a1MiniProfiles,
+  addPauses,
   asciiStl,
   binaryStl,
   box,
@@ -22,6 +23,7 @@ import {
   fixture,
   MAGNET,
   NUT,
+  withoutPauses,
 } from './helpers.js';
 
 const suite = { concurrency: 4, skip: findBambu() ? false : 'Bambu Studio is not installed' };
@@ -109,6 +111,9 @@ describe('projects', suite, () => {
     'magnet from below': () => embed(fixture('keychain'), MAGNET),
     'magnet from below, with supports': () => embed(withSupports(fixture('keychain')), MAGNET),
     'magnet from above': () => embed(fixture('mini'), { ...MAGNET, mode: 'top' }),
+    'only the pause': () => addPauses(withoutPauses(embed(fixture('mini'), {}).bytes)),
+    'only the pauses, with supports': () =>
+      addPauses(withoutPauses(embed(withSupports(fixture('keychain')), [{ w: 12 }, { ...NUT, h: 2 }]).bytes)),
     'tag, two magnets and a nut': () =>
       embed(fixture('keychain'), [{}, MAGNET, { ...MAGNET, h: 1.4, mode: 'closed' }, { ...NUT, h: 2 }]),
   };

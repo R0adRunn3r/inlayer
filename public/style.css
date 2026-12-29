@@ -476,6 +476,37 @@ input[type='range'] {
   margin-bottom: 10px;
 }
 
+#cavities {
+  padding: 14px 16px 16px;
+  border-radius: 8px;
+}
+
+#cavities.found {
+  border: 1px solid #e7b98c;
+  background: #fdf3e7;
+}
+
+#cavities.done {
+  border: 1px solid var(--divider);
+  background: var(--hover);
+}
+
+#panel #cavities h2 {
+  margin-bottom: 6px;
+}
+
+#cavity-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#use-cavities {
+  margin-top: 14px;
+}
+
 #actions {
   display: grid;
   gap: 8px;

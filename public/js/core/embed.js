@@ -2,11 +2,10 @@ import { strFromU8, strToU8, zipSync } from '../../vendor/fflate.js';
 import { UserError } from './errors.js';
 import { invert, multiply, translation } from './matrix.js';
 import { pauseLayers } from './pocket.js';
-import { FILES, layerGrid, restrictions } from './project.js';
+import { FILES, layerGrid, PAUSE, restrictions } from './project.js';
 import { footprint, prism } from './shapes.js';
 import { attributes, elements, escape } from './xml.js';
 
-const PAUSE = '1';
 const SLICED_FILES = /^Metadata\/(plate_\d+\.gcode(\.md5)?|_rels\/model_settings\.config\.rels|slice_info\.config)$/i;
 const MODEL_RELATION = 'http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel';
 const EMPTY_RELATIONS =
@@ -78,6 +77,13 @@ function pocketParts({ insert, pocket, name }, instance, grid) {
   const { z0, z1, mode, bore, surface } = pocket;
   const centre = (z0 + z1) / 2;
   const transform = multiply(translation(pocket.x, pocket.y, centre), invert(instance.transform));
+  const blocker = (shape) => {
+    // Bambu Studio detects the overhang on the layers that close the pocket, so the blocker has to cover them too.
+    const mesh = prism(footprint(shape).points, z0 - centre, z1 - centre + 2 * grid.layer);
+    return { subtype: 'support_blocker', name: `${name} (no supports)`, transform, mesh };
+  };
+  if (insert.cavity) return [blocker({ ...insert.cavity, clearance: 0.8 })];
+
   const aboveSurface = surface.max + 1;
   const top = mode === 'top' ? aboveSurface : z1;
   const cutBore = bore && {
@@ -88,12 +94,9 @@ function pocketParts({ insert, pocket, name }, instance, grid) {
   const cut = prism(pocket.footprint.points, z0 - centre, top - centre, cutBore);
   const parts = [{ subtype: 'negative_part', name, transform, mesh: cut }];
 
-  // Bambu Studio detects the overhang on the layers that close the pocket, so the blocker has to cover them too.
   // Wide pockets open at the bottom are left alone: they may need supports.
   if (mode === 'closed' || (mode === 'bottom' && pocket.footprint.innerRadius <= 10)) {
-    const { points } = footprint({ ...insert, clearance: insert.sideGap + 0.8 });
-    const mesh = prism(points, z0 - centre, z1 - centre + 2 * grid.layer);
-    parts.push({ subtype: 'support_blocker', name: `${name} (no supports)`, transform, mesh });
+    parts.push(blocker({ ...insert, clearance: insert.sideGap + 0.8 }));
   }
   return parts;
 }

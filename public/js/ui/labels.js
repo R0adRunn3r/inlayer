@@ -7,6 +7,7 @@ export const COLOURS = {
   nut: '#7d6a3a',
   coin: '#a8842a',
   custom: '#3d5a80',
+  found: '#e07b1f',
   warn: '#d08a16',
   bad: '#b3261e',
 };

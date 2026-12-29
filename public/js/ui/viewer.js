@@ -29,7 +29,8 @@ function modelColour(hex) {
 
 /**
  * 3D view of a plate and its inserts.
- * Reports what the user does through onPlace({ x, y, z, side, instance }), onSelect(insert) and onMove({ x, y, z }).
+ * Reports what the user does through onPlace({ x, y, z, side, instance }), onSelect(insert), onMove({ x, y, z })
+ * and onFound(), for a click on a pocket found in the model.
  */
 export class Viewer {
   enabled = false;
@@ -46,8 +47,10 @@ export class Viewer {
   #bed = new THREE.Group();
   #models = new THREE.Group();
   #inserts = new THREE.Group();
+  #found = new THREE.Group();
   #visuals = new Map();
   #selected = null;
+  #isMovable = false;
   #geometries = new Map();
   #instance = null;
   #opacity = 0.45;
@@ -73,7 +76,7 @@ export class Viewer {
     const sun = new THREE.DirectionalLight(0xffffff, 1.8);
     sun.position.set(-60, -120, 160);
     this.#scene.add(new THREE.HemisphereLight(0xffffff, 0x8b9694, 2.2), sun);
-    this.#scene.add(this.#bed, this.#models, this.#inserts);
+    this.#scene.add(this.#bed, this.#models, this.#inserts, this.#found);
     this.#setUpGizmo();
     this.#listen();
 
@@ -118,7 +121,8 @@ export class Viewer {
       for (const material of [visual.ghost, visual.solid]) material.color.set(COLOURS[level] ?? COLOURS[insert.kind]);
     }
     this.#selected = selected?.insert ?? null;
-    if (selected) {
+    this.#isMovable = Boolean(selected && !selected.insert.cavity);
+    if (this.#isMovable) {
       this.#gizmo.showZ = selected.insert.mode === 'closed';
       this.#gizmo.attach(this.#visuals.get(selected.insert).group);
     } else {
@@ -127,8 +131,32 @@ export class Viewer {
     this.#invalidate();
   }
 
+  /** Highlights the pockets found in the model, through its walls. */
+  showCavities(cavities) {
+    this.#found.clear();
+    for (const { cavity, z } of cavities) {
+      const { points } = footprint(cavity);
+      const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+      const body = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(shape, { depth: cavity.height, bevelEnabled: false }),
+        new THREE.MeshBasicMaterial({ color: COLOURS.found, transparent: true, opacity: 0.6, depthTest: false }),
+      );
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(body.geometry, 30),
+        new THREE.LineBasicMaterial({ color: OUTLINE_COLOUR, transparent: true, depthTest: false }),
+      );
+      edges.renderOrder = 6;
+      body.renderOrder = 5;
+      body.add(edges);
+      body.position.set(cavity.x, cavity.y, z);
+      this.#found.add(body);
+    }
+    this.#invalidate();
+  }
+
   clear() {
     this.updateInserts([], null);
+    this.showCavities([]);
     this.#bed.clear();
     this.#models.clear();
     for (const geometry of this.#geometries.values()) geometry.dispose();
@@ -297,7 +325,7 @@ export class Viewer {
   }
 
   #isOnArrow(event) {
-    if (!this.#selected) return false;
+    if (!this.#isMovable) return false;
     this.#scene.updateMatrixWorld();
     return Boolean(
       this.#pick(
@@ -308,7 +336,11 @@ export class Viewer {
   }
 
   #isOnGrip(event) {
-    return this.#selected !== null && Boolean(this.#pick(event, [this.#visuals.get(this.#selected).grip]));
+    return this.#isMovable && Boolean(this.#pick(event, [this.#visuals.get(this.#selected).grip]));
+  }
+
+  #isOnFound(event) {
+    return Boolean(this.#pick(event, this.#found.children));
   }
 
   #onPointerDown(event) {
@@ -338,7 +370,10 @@ export class Viewer {
       const point = this.#raycaster.ray.intersectPlane(this.#dragged.plane, new THREE.Vector3());
       if (point) this.#callbacks.onMove(point.add(this.#dragged.offset));
     } else if (!this.#pressed && !this.#gizmo.dragging) {
-      this.#container.classList.toggle('on-insert', this.#isOnArrow(event) || this.#isOnGrip(event));
+      this.#container.classList.toggle(
+        'on-insert',
+        this.#isOnArrow(event) || this.#isOnGrip(event) || this.#isOnFound(event),
+      );
     }
   }
 
@@ -354,6 +389,10 @@ export class Viewer {
       return;
     }
     if (this.#isOnGrip(event)) return;
+    if (this.#isOnFound(event)) {
+      this.#callbacks.onFound();
+      return;
+    }
     const hit = this.#pick(
       event,
       this.#models.children.filter(({ userData }) => !userData.isCut),

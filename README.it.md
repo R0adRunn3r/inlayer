@@ -37,11 +37,13 @@ Funziona tutto nel browser. Non serve un account e non si carica nulla: i modell
 |---|---|
 | Un progetto di Bambu Studio (`.3mf`) | Lo stesso progetto con incavi e pause già inseriti. Colori dipinti, supporti e impostazioni restano. |
 | Un `.stl` qualsiasi | Il modello con gli incavi e la quota a cui il tuo slicer deve mettere la pausa. |
+| Un modello che ha già degli incavi chiusi | Solo la pausa al layer giusto, e cosa ci sta dentro. |
 
 ### Inserti
 
 - **Misure pronte** per tag e tessere NFC, magneti tondi e rettangolari, dadi da M3 a M8 e monete in euro. Cerchi, rettangoli ed esagoni possono avere qualsiasi misura.
 - **Gli incavi chiusi** sigillano l'inserto nella stampa, con una pausa per metterlo dentro. **Quelli aperti**, sotto o sopra, si riempiono a stampa finita e non richiedono pause.
+- **Gli incavi già presenti nel modello** vengono trovati quando lo apri. Inlayer li misura, suggerisce l'inserto e aggiunge solo la pausa.
 - **Più inserti nello stesso modello.** Quelli che finiscono alla stessa quota condividono una sola pausa.
 - **Fori per le viti** nei dadi: verso il basso, verso l'alto o passanti.
 

@@ -110,6 +110,25 @@ export function measure(material, pocket, others = []) {
   };
 }
 
+/** Plastic above and below a pocket that is already part of the model. */
+export function measureCavity(material, { x, y, footprint, z0, z1 }) {
+  const { start, heights, step } = material;
+  const middle = (z0 + z1) / 2;
+  let [below, above] = [Infinity, Infinity];
+  eachCellNear(material, x, y, footprint, -step, (cell) => {
+    if (cell < 0) return;
+    for (let i = start[cell]; i < start[cell + 1]; i += 2) {
+      const thickness = heights[i + 1] - heights[i];
+      if (heights[i + 1] <= middle && (i + 2 === start[cell + 1] || heights[i + 2] > middle)) {
+        below = Math.min(below, thickness);
+      } else if (heights[i] > middle && (i === start[cell] || heights[i - 1] <= middle)) {
+        above = Math.min(above, thickness);
+      }
+    }
+  });
+  return { outside: 0, below, above, readBelow: below, readAbove: above };
+}
+
 /** Why a pocket cannot be cut into an STL, as a message key. An STL needs one solid body around it. */
 export function carveProblem(material, pocket) {
   const { x, y, z0, z1, bore, surface, mode } = pocket;

@@ -13,6 +13,7 @@ export default {
   'home.source': 'Codice sorgente su GitHub',
   'home.feedback': 'Segnala un errore o proponi un’idea',
   'home.donate': 'Offrimi un caffè',
+  'home.moreTools': 'Altri tool su punktomato.com',
   'home.language': 'Lingua',
   'home.examples': 'Parti da un esempio',
   'home.examplesHint':
@@ -34,6 +35,9 @@ export default {
   'faq.magnets': 'Posso mettere dei magneti dentro una stampa?',
   'faq.magnetsAnswer':
     'Sì. Il modo più sicuro è un incavo aperto: incolli il magnete a stampa finita. In un incavo chiuso si inserisce durante la pausa, e può attaccarsi alle parti metalliche della testina. Controlla la polarità, incollalo, aspetta che la colla faccia presa e resta lì finché due layer non lo coprono. I magneti sono pericolosi se ingoiati: tienili lontano dai bambini.',
+  'faq.pause': 'Il mio modello ha già l’incavo. Posso aggiungere solo la pausa?',
+  'faq.pauseAnswer':
+    'Sì. Quando apri un modello, Inlayer cerca gli incavi chiusi, li misura e suggerisce cosa ci sta. Con un clic aggiunge la pausa al layer giusto. Per un STL ti dice il layer.',
   'faq.slicers': 'Funziona con OrcaSlicer, PrusaSlicer o Cura?',
   'faq.slicersAnswer':
     'Sì, con i file STL. Inlayer crea l’incavo e ti dice la quota, e tu aggiungi la pausa nel tuo slicer. Controlla in anteprima che l’incavo sia vuoto, perché uno slicer può riempire i vuoti chiusi. Le pause vengono inserite in automatico solo nei progetti di Bambu Studio.',
@@ -72,6 +76,9 @@ export default {
   'view.hintNext': 'Clicca dove va il prossimo inserto, oppure premi Esc per annullare.',
   'view.hintMove': 'Per spostare l’inserto trascina le frecce o il suo centro. Trascina altrove per ruotare la vista.',
 
+  'view.hintFound': 'In arancione gli incavi trovati nel modello. Clicca sul modello per crearne uno nuovo.',
+  'view.hintCavity': 'Questo incavo fa parte del modello, quindi resta dov’è. Trascina per ruotare la vista.',
+
   'file.open': 'Apri un altro',
   'file.home': 'Inizio',
   'file.plate': 'Piatto',
@@ -85,7 +92,22 @@ export default {
   'layers.turnX': 'Gira attorno a X',
   'layers.turnY': 'Gira attorno a Y',
 
+  'cavity.one': 'Incavo trovato nel modello',
+  'cavity.many': '{count} incavi trovati nel modello',
+  'cavity.circle': 'Rotondo, largo {w} mm e alto {h} mm',
+  'cavity.hex': 'Esagonale, largo {w} mm e alto {h} mm',
+  'cavity.rect': 'Rettangolare, {w} per {d} mm e alto {h} mm',
+  'cavity.count': '({count} incavi)',
+  'cavity.suits': 'Sembra fatto per:',
+  'cavity.add': 'Aggiungi la pausa al layer {layers}',
+  'cavity.inSlicer': 'Nel tuo slicer aggiungi una pausa:',
+  'cavity.pauseAt': 'a {height}, prima del layer {layer}',
+  'cavity.show': 'Vedi i dettagli',
+  'cavity.paused': 'La pausa c’è già',
+  'cavity.pausedAt': 'Questo modello ha degli incavi chiusi, e la stampa si ferma già per riempirli (layer {layers}).',
+
   'inserts.title': 'Inserti',
+  'inserts.or': 'Oppure crea un nuovo incavo',
   'inserts.add': 'Aggiungi un altro',
   'inserts.remove': 'Rimuovi',
   'inserts.cancel': 'Annulla',
@@ -141,6 +163,8 @@ export default {
   'position.noFix': 'Qui vicino non c’è posto',
 
   'fit.ok': 'Ci sta bene',
+  'fit.cavity': 'Ci sta nell’incavo del modello',
+  'fit.tooBig': 'Troppo grande per l’incavo del modello',
   'fit.moved': 'Ci sta, a {distance} da dove hai cliccato',
   'fit.outside': 'È fuori dal modello',
   'fit.breaksOut': 'Non ci sta: buca la superficie',
@@ -171,6 +195,8 @@ export default {
 
   'tip.magnet':
     'Meglio un incavo aperto: incolli il magnete a stampa finita. In uno chiuso può attaccarsi alle parti metalliche della testina. Tienilo in basso, dove il piatto aiuta a trattenerlo. Prima misuralo e controlla la polarità. Il calore può indebolirlo.',
+  'tip.magnetCavity':
+    'Quando la stampa riprende, il magnete può attaccarsi alle parti metalliche della testina. Prima misuralo e controlla la polarità. Il calore può indebolirlo.',
   'tip.magnetOpen':
     'Si inserisce a stampa finita, quindi la stampante non si ferma. Prima misura il tuo magnete, perché le dimensioni reali variano, e fissalo con una goccia di colla.',
   'tip.open': 'Si inserisce a stampa finita, quindi la stampante non si ferma. Fissalo con una goccia di colla.',
@@ -192,11 +218,12 @@ export default {
   'action.downloadProject': 'Scarica il progetto',
   'action.downloadStl': 'Scarica l’STL',
   'action.working': 'Un momento…',
-  'action.fixFirst': 'Prima sposta o rimuovi gli inserti segnati in rosso.',
+  'action.fixFirst': 'Prima sistema o rimuovi gli inserti segnati in rosso.',
   'action.opened': 'Apro “{file}” in Bambu Studio. Affettalo e controlla l’anteprima prima di stampare.',
   'action.downloaded': 'Scaricato “{file}”. Affettalo e controlla l’anteprima prima di stampare.',
 
   'output.suffix': 'con incavi',
+  'output.paused': 'con pause',
   'output.pause': 'pausa al layer {layers}',
 
   'check.ok': 'Il G-code è corretto: gli incavi sono vuoti e le pause al loro posto.',

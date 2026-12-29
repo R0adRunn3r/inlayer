@@ -1,3 +1,4 @@
+import { fillCavity } from '../core/cavities.js';
 import { PRESETS } from '../core/presets.js';
 import { highestFloor } from '../core/pocket.js';
 import { formatLength, formatNumber, t } from '../i18n/index.js';
@@ -80,7 +81,9 @@ function renderSettings({ project, insert, allowedModes }) {
 
   byId('w-label').textContent = t(SIZE_LABEL[insert.shape]);
   byId('d-row').hidden = insert.shape !== 'rect';
-  byId('rot-row').hidden = insert.shape === 'circle';
+  byId('rot-row').hidden = insert.shape === 'circle' || Boolean(insert.cavity);
+  // A pocket of the model stays as it is: only what goes inside can change.
+  for (const id of ['shape-row', 'mode-row', 'fit-details', 'position']) byId(id).hidden = Boolean(insert.cavity);
   byId('bore-row').hidden = insert.boreDirection === 'none';
   for (const id of Object.keys(FIELDS)) {
     if (document.activeElement === byId(id)) continue;
@@ -98,6 +101,45 @@ function renderPosition({ insert, selected, grid, material }) {
   byId('floor').value = insert.floorLayer;
 }
 
+/** One line for each size of pocket found in the model, with what it looks made for. */
+function describeCavities(cavities) {
+  const groups = Map.groupBy(cavities, (cavity) => {
+    const [w, d, h] = ['w', 'd', 'height'].map((side) => formatNumber(Math.round((cavity[side] ?? 0) * 10) / 10));
+    return t(`cavity.${cavity.shape}`, { w, d, h });
+  });
+  return [...groups].map(([size, group]) => {
+    const count = groups.size > 1 && group.length > 1 ? ` ${t('cavity.count', { count: group.length })}` : '';
+    const insert = fillCavity(group[0]);
+    const name = insert.preset === 'custom' ? '' : insertName(insert);
+    const suggestion = name && [element('br'), `${t('cavity.suits')} `, element('b', { textContent: name })];
+    return element('li', {}, size + count, ...suggestion);
+  });
+}
+
+function renderCavities({ project, grid, cavities, waiting, entries }) {
+  const isPaused = cavities.length > 0 && cavities.every((cavity) => cavity.isPaused);
+  const isStl = project.kind === 'stl';
+  const layers = [...new Set((isPaused ? cavities : waiting).map(({ pauseLayer }) => pauseLayer))].sort(
+    (a, b) => a - b,
+  );
+  byId('cavities').hidden = !waiting.length && !isPaused;
+  byId('cavities').className = isPaused ? 'done' : 'found';
+  const title = isPaused ? 'cavity.paused' : waiting.length > 1 ? 'cavity.many' : 'cavity.one';
+  byId('cavity-title').textContent = t(title, { count: waiting.length });
+  const vars = { layers: layers.join(', ') };
+  const lines = isPaused ? [element('li', { textContent: t('cavity.pausedAt', vars) })] : describeCavities(waiting);
+  if (isStl) {
+    const pauses = layers.map((layer) => t('cavity.pauseAt', { height: formatLength(grid.top(layer - 1), 2), layer }));
+    const texts = pauses.flatMap((pause) => [element('br'), element('b', { textContent: pause })]);
+    lines.push(element('li', {}, t('cavity.inSlicer'), ...texts));
+  }
+  byId('cavity-list').replaceChildren(...lines);
+  byId('use-cavities').hidden = isPaused;
+  byId('use-cavities').textContent = t(isStl ? 'cavity.show' : 'cavity.add', vars);
+  byId('use-cavities').classList.toggle('primary', !entries.length);
+  byId('inserts-title').textContent = t(waiting.length && !entries.length ? 'inserts.or' : 'inserts.title');
+}
+
 function renderVerdict({ selected, message }) {
   const verdict = byId('verdict');
   verdict.hidden = !selected && !message;
@@ -108,7 +150,7 @@ function renderVerdict({ selected, message }) {
     verdict.className = selected.level;
     verdict.textContent = t(selected.message, { bridge: formatLength(selected.bridge, 0) });
   }
-  byId('fix').hidden = selected?.level !== 'bad';
+  byId('fix').hidden = selected?.level !== 'bad' || Boolean(selected.insert.cavity);
   byId('fix').textContent = t('position.fix');
   byId('fix').disabled = false;
 }
@@ -122,8 +164,13 @@ function renderSizes({ selected, entries, material }) {
   const isOpen = (side) => insert.mode === side;
   byId('size-below').textContent = isOpen('bottom') ? t('size.open') : length(size.below);
   byId('size-above').textContent = isOpen('top') ? t('size.open') : length(size.above);
-  byId('size-wall').textContent =
-    isInside && size.wallIsOpenEnded ? t('size.moreThan', { length: formatLength(size.wall, 0) }) : length(size.wall);
+  for (const id of ['size-wall-label', 'size-wall']) byId(id).hidden = Boolean(insert.cavity);
+  if (!insert.cavity) {
+    const isWide = isInside && size.wallIsOpenEnded;
+    byId('size-wall').textContent = isWide
+      ? t('size.moreThan', { length: formatLength(size.wall, 0) })
+      : length(size.wall);
+  }
   byId('size-pause').textContent = pocket.pauseLayer
     ? t('size.beforeLayer', { layer: pocket.pauseLayer, height: formatLength(pocket.z1, 2) })
     : t('size.noPause');
@@ -135,13 +182,14 @@ function renderSizes({ selected, entries, material }) {
   byId('reading').textContent = t(fromBelow ? 'size.readBelow' : 'size.readAbove', { length: depth });
   const tip = tipFor(insert);
   byId('tip').hidden = !tip;
-  byId('tip').className = tip === 'tip.magnet' ? 'notice' : 'note';
+  byId('tip').className = ['tip.magnet', 'tip.magnetCavity'].includes(tip) ? 'notice' : 'note';
   byId('tip').textContent = tip && t(tip);
   byId('defects').hidden = material.defects < 0.01;
   drawSection(byId('section'), material, entries, selected, t('size.pause'));
 }
 
-function tipFor({ kind, mode, boreDirection }) {
+function tipFor({ kind, mode, boreDirection, cavity }) {
+  if (cavity) return kind === 'magnet' ? 'tip.magnetCavity' : null;
   if (mode !== 'closed') return kind === 'magnet' ? 'tip.magnetOpen' : 'tip.open';
   if (kind === 'magnet') return 'tip.magnet';
   if (kind === 'nut' && boreDirection === 'none') return 'tip.nut';
@@ -176,7 +224,9 @@ function renderSteps({ project, entries, grid, hasProblems }) {
 
 function renderActions({ project, entries, hasProblems, hasBambu }) {
   const canOpen = hasBambu && project.kind === '3mf';
-  byId('actions').hidden = !entries.length;
+  // An STL cannot hold a pause, so without new pockets there is nothing to save.
+  const isUnchanged = project.kind === 'stl' && entries.every(({ insert }) => insert.cavity);
+  byId('actions').hidden = !entries.length || isUnchanged;
   byId('fix-first').hidden = !hasProblems;
   byId('open-bambu').hidden = !canOpen;
   byId('check').hidden = !canOpen;
@@ -193,6 +243,7 @@ export function renderPanel(state, onSelect) {
   byId('add').hidden = !selected;
   byId('list-actions').hidden = !entries.length;
   byId('remove').textContent = t(selected ? 'inserts.remove' : 'inserts.cancel');
+  renderCavities(view);
   renderList(view, onSelect);
   renderVerdict(view);
   renderSettings(view);

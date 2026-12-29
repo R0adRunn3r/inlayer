@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from '../public/vendor/fflate.js';
+import { fillCavity, findCavities } from '../public/js/core/cavities.js';
 import { embedInserts } from '../public/js/core/embed.js';
 import { buildMaterial } from '../public/js/core/material.js';
 import { findSpot } from '../public/js/core/placement.js';
 import { pocketNeeds, resolvePocket, reviewInsert } from '../public/js/core/pocket.js';
 import { layerGrid, plateOrigin, readProject } from '../public/js/core/project.js';
+import { footprint, prism } from '../public/js/core/shapes.js';
 import { carveStl, readStl, turnModel } from '../public/js/core/stl.js';
 import { findBambu } from '../server/bambu.js';
 
@@ -88,6 +90,7 @@ function checkTargets(entries, grid, [originX, originY]) {
     const position = { x: pocket.x - originX, y: pocket.y - originY };
     const { z0, z1, bore, pauseLayer, surface } = pocket;
     const target = { ...insert, ...position, z0, z1, pauseZ: pauseLayer && grid.top(pauseLayer) };
+    if (insert.cavity) return [{ ...target, cavity: true, sideGap: -0.3, z0: (z0 + z1) / 2 }];
     if (!bore) return [target];
     const hole = { name: `${insert.name} hole`, shape: 'circle', w: bore.radius * 2, sideGap: 0, mode: 'top' };
     return [target, { ...hole, ...position, z0: bore.lo, z1: Math.min(bore.hi, surface.min) }];
@@ -103,6 +106,22 @@ export function embed(archive, inserts, options = {}) {
   const targets = checkTargets(placed.entries, placed.grid, plateOrigin(project, instance.plate));
   return { ...placed, ...embedInserts(project, instance, placed.entries), check: { plate, targets } };
 }
+
+const NO_PAUSES = '<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer>\n</custom_gcodes_per_layer>\n';
+
+/** A project with its pockets but without its pauses, as if someone forgot them. */
+export const withoutPauses = (archive) => edit(archive, { add: { 'Metadata/custom_gcode_per_layer.xml': NO_PAUSES } });
+
+export function cavitiesOf(project) {
+  const [instance] = project.instances;
+  return findCavities(buildMaterial(project, instance), layerGrid(project, instance));
+}
+
+export const addPauses = (archive) =>
+  embed(
+    archive,
+    cavitiesOf(readProject(archive)).map((cavity) => ({ ...fillCavity(cavity), name: 'pocket' })),
+  );
 
 export function carve(bytes, inserts, { layer = 0.2, turns = [] } = {}) {
   const project = readStl(bytes, 'part.stl', { layer });
@@ -135,6 +154,13 @@ export function box(x0, y0, z0, x1, y1, z1) {
     [3, 4, 7],
   ];
   return faces.map((face) => face.map((corner) => corners[corner]));
+}
+
+/** Faces of an upright shape, or of a hollow with that shape. */
+export function upright(shape, z0, z1, { x = 0, y = 0, isHollow = false, bore } = {}) {
+  const { vertices, triangles } = prism(footprint(shape).points, z0, z1, bore);
+  const placed = vertices.map(([vx, vy, vz]) => [vx + x, vy + y, vz]);
+  return triangles.map(([a, b, c]) => (isHollow ? [a, c, b] : [a, b, c]).map((i) => placed[i]));
 }
 
 export function binaryStl(faces) {

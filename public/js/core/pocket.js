@@ -1,4 +1,5 @@
-import { layerCount, measure, surfaceOver } from './measure.js';
+import { cavityPocket, fitsCavity } from './cavities.js';
+import { layerCount, measure, measureCavity, surfaceOver } from './measure.js';
 import { footprint } from './shapes.js';
 
 /** Recommended plastic above, below and beside a pocket, in mm. */
@@ -25,6 +26,7 @@ export function pocketNeeds(insert, grid) {
 }
 
 export function resolvePocket(insert, grid, material) {
+  if (insert.cavity) return cavityPocket(insert.cavity, grid);
   const { x, y, mode, floorLayer } = insert;
   const { footprint: outline, depth, layers } = pocketNeeds(insert, grid);
   const surface = surfaceOver(material, x, y, outline);
@@ -65,6 +67,11 @@ const gap = (a, b) =>
 /** Measures a placed insert and decides whether it fits: level 'ok', 'warn' or 'bad', with a message key. */
 export function reviewInsert(entry, entries, material, grid) {
   const { insert, pocket } = entry;
+  if (insert.cavity) {
+    const fits = fitsCavity(insert, insert.cavity);
+    const size = measureCavity(material, pocket);
+    return { size, level: fits ? 'ok' : 'bad', message: fits ? 'fit.cavity' : 'fit.tooBig', bridge: 0 };
+  }
   const others = entries.filter((other) => other !== entry);
   const size = measure(
     material,

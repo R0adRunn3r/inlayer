@@ -154,6 +154,13 @@
               </p>
             </div>
             <div>
+              <h3 data-t="faq.pause">My model already has the pocket. Can I add just the pause?</h3>
+              <p data-t="faq.pauseAnswer">
+                Yes. When you open a model, Inlayer looks for closed pockets, measures them and suggests what fits. One
+                click adds the pause at the right layer. For an STL it tells you the layer.
+              </p>
+            </div>
+            <div>
               <h3 data-t="faq.slicers">Does it work with OrcaSlicer, PrusaSlicer or Cura?</h3>
               <p data-t="faq.slicersAnswer">
                 Yes, with STL files. Inlayer cuts the pocket and tells you the height, and you add the pause in your
@@ -196,6 +203,7 @@
             </svg>
             <span data-t="home.donate">Buy me a coffee</span>
           </a>
+          <a href="https://punktomato.com/" data-t="home.moreTools">More tools at punktomato.com</a>
         </footer>
       </div>
 
@@ -261,8 +269,14 @@
             </div>
           </section>
 
+          <section id="cavities" aria-labelledby="cavity-title" hidden>
+            <h2 id="cavity-title"></h2>
+            <ul id="cavity-list"></ul>
+            <button id="use-cavities" class="primary wide"></button>
+          </section>
+
           <section>
-            <h2 data-t="inserts.title">Inserts</h2>
+            <h2 id="inserts-title" data-t="inserts.title">Inserts</h2>
             <ul id="insert-list"></ul>
             <div id="list-actions" class="buttons">
               <button id="add" data-t="inserts.add">Add another</button>
@@ -277,11 +291,11 @@
               <span data-t="insert.type">Insert</span>
               <select id="preset"></select>
             </label>
-            <label class="row">
+            <label id="shape-row" class="row">
               <span data-t="insert.shape">Shape</span>
               <select id="shape"></select>
             </label>
-            <label class="row">
+            <label id="mode-row" class="row">
               <span data-t="insert.pocket">Pocket</span>
               <select id="mode"></select>
             </label>
@@ -303,7 +317,7 @@
                 <span class="unit"><input id="rot" inputmode="decimal" autocomplete="off" /> °</span>
               </label>
             </div>
-            <details>
+            <details id="fit-details">
               <summary data-t="insert.fit">Clearance and screw hole</summary>
               <div class="fields">
                 <label>
@@ -326,7 +340,7 @@
             </details>
           </section>
 
-          <section>
+          <section id="position">
             <h2 data-t="position.title">Position</h2>
             <div class="buttons">
               <button id="place-bottom"></button>
@@ -348,7 +362,7 @@
               <dd id="size-below"></dd>
               <dt data-t="size.above">Plastic above</dt>
               <dd id="size-above"></dd>
-              <dt data-t="size.wall">Side wall</dt>
+              <dt id="size-wall-label" data-t="size.wall">Side wall</dt>
               <dd id="size-wall"></dd>
               <dt data-t="size.pauseAt">Pause</dt>
               <dd id="size-pause"></dd>
@@ -368,9 +382,7 @@
       </div>
 
       <footer id="actions" hidden>
-        <p id="fix-first" class="bad" data-t="action.fixFirst" hidden>
-          Move or remove the inserts marked in red first.
-        </p>
+        <p id="fix-first" class="bad" data-t="action.fixFirst" hidden>Fix or remove the inserts marked in red first.</p>
         <button id="open-bambu" class="primary wide" data-t="action.openBambu" hidden>Open in Bambu Studio</button>
         <div class="buttons">
           <button id="check" data-t="action.check" hidden>Check the G-code</button>

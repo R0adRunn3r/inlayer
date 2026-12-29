@@ -11,6 +11,8 @@ export const FILES = {
   settings: 'Metadata/project_settings.config',
   layerGcode: 'Metadata/custom_gcode_per_layer.xml',
 };
+/** Type of a pause in the layer G-code file. */
+export const PAUSE = '1';
 const VARIABLE_LAYERS = ['Metadata/layer_heights_profile.txt', 'Metadata/layer_config_ranges.xml'];
 
 const first = (value) => (Array.isArray(value) ? value[0] : value);
@@ -163,6 +165,16 @@ export function restrictions(project, instance) {
   if (Number(object.settings.raft_layers ?? settings.raft) > 0)
     found.push({ key: 'limit.raft', rules: ['closed', 'bottom'] });
   return found;
+}
+
+/** Heights at which a plate already pauses, as the top of the layer that comes next. */
+export function pauseHeights({ files, settings }, plateId) {
+  const xml = files?.[FILES.layerGcode] ? strFromU8(files[FILES.layerGcode]) : '';
+  const plate = elements(xml, 'plate').find(({ body }) => body.includes(`<plate_info id="${plateId}"`));
+  return [...(plate?.body.matchAll(/<layer\s([^>]*?)\/>/g) ?? [])]
+    .map(([, text]) => attributes(text))
+    .filter(({ type, gcode = '' }) => type === PAUSE || gcode.includes(settings.pauseGcode))
+    .map(({ top_z: top }) => Number(top));
 }
 
 /** Bambu Studio lays plates out in a grid, with a gap of a fifth of the bed. */

@@ -1,15 +1,31 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fillCavity, fitsCavity } from '../public/js/core/cavities.js';
 import { buildMaterial } from '../public/js/core/material.js';
 import { invert, multiply, transformPoint } from '../public/js/core/matrix.js';
 import { measure } from '../public/js/core/measure.js';
 import { nearestSpot } from '../public/js/core/placement.js';
 import { pocketNeeds, resolvePocket } from '../public/js/core/pocket.js';
 import { changeMode, createInsert, PRESETS } from '../public/js/core/presets.js';
-import { layerGrid, readProject, restrictions } from '../public/js/core/project.js';
+import { layerGrid, pauseHeights, readProject, restrictions } from '../public/js/core/project.js';
 import { footprint, prism } from '../public/js/core/shapes.js';
 import { readStl, turnModel } from '../public/js/core/stl.js';
-import { asciiStl, binaryStl, box, carve, edit, embed, fileText, fixture, place, TAG } from './helpers.js';
+import {
+  addPauses,
+  asciiStl,
+  binaryStl,
+  box,
+  carve,
+  cavitiesOf,
+  edit,
+  embed,
+  fileText,
+  fixture,
+  place,
+  TAG,
+  upright,
+  withoutPauses,
+} from './helpers.js';
 
 const LAYER_GCODE = 'Metadata/custom_gcode_per_layer.xml';
 const OBJECTS = 'Metadata/model_settings.config';
@@ -259,6 +275,83 @@ test('explains why an STL cannot be read or cut', () => {
   const uneven = binaryStl([...base, ...box(20, 0, 5, 40, 35, 6)]);
   assert.throws(() => carve(uneven, { ...centre, w: 10, h: 2, mode: 'top' }), { key: 'error.stlUneven' });
   assert.ok(carve(binaryStl([...base, ...box(10, 10, 4, 30, 30, 9)]), {}).bytes);
+});
+
+const circle = (w) => ({ shape: 'circle', w });
+const hollow = (shape, z0, z1, options) => upright(shape, z0, z1, { ...options, isHollow: true });
+const cavitiesIn = (...hollows) =>
+  cavitiesOf(readStl(binaryStl([...upright({ shape: 'rect', w: 60, d: 40 }, 0, 12), ...hollows.flat()]), 'part.stl'));
+
+test('finds the closed pockets of a model and what fits in them', () => {
+  const nut = { shape: 'hex', w: 5.8, rot: 10 };
+  const bar = { shape: 'rect', w: 20.4, d: 10.4, rot: 33 };
+  const cases = {
+    'magnet-6x2': [hollow(circle(6.3), 1, 3.4), 18],
+    'magnet-3x2': [hollow(circle(3.3), 1, 3.4), 18],
+    'magnet-20x10x2': [hollow(bar, 1, 3.4), 18],
+    'nfc-25': [hollow(circle(25.5), 1, 2.2), 12],
+    // The hole reaches 1 mm below the plate, which lifts the model.
+    'nut-m3': [hollow(nut, 2, 4.6, { bore: { radius: 1.7, lo: -1, hi: 13 } }), 29],
+    custom: [hollow(circle(30.4), 1, 2.6), 14],
+  };
+  for (const [preset, [faces, pauseLayer]] of Object.entries(cases)) {
+    const cavities = cavitiesIn(faces);
+    assert.equal(cavities.length, 1, preset);
+    assert.equal(cavities[0].pauseLayer, pauseLayer, preset);
+    const insert = fillCavity(cavities[0]);
+    assert.equal(insert.preset, preset);
+    assert.ok(fitsCavity(insert, cavities[0]));
+    assert.ok(!fitsCavity({ ...insert, w: insert.w + 1 }, cavities[0]));
+    assert.ok(!fitsCavity({ ...insert, h: cavities[0].height + 0.2 }, cavities[0]));
+  }
+  assert.equal(fillCavity(cavitiesIn(hollow(circle(25.5), 1, 1.4))[0]).h, 0.3);
+  const two = cavitiesIn(hollow(circle(6.3), 1, 3.4, { x: -15 }), hollow(circle(8.3), 5, 8.4, { x: 15 }));
+  assert.deepEqual(two.map(({ pauseLayer }) => pauseLayer).sort(), [18, 43]);
+});
+
+test('leaves alone the hollows that are not closed pockets', () => {
+  const loosePart = [...hollow(circle(20), 2, 8), ...upright(circle(19.2), 2.4, 7.6)];
+  const others = {
+    'open at the bottom': hollow(circle(6.3), -1, 3),
+    'open at the top': hollow(circle(6.3), 9, 13),
+    'through hole': hollow(circle(6.3), -1, 13),
+    'counterbore from below': hollow(circle(8), -1, 4, { bore: { radius: 2, lo: -1, hi: 13 } }),
+    'open at the side': hollow({ shape: 'rect', w: 20, d: 8 }, 2, 4, { x: 25 }),
+    'gap around a moving part': loosePart,
+    'far too high': hollow({ shape: 'rect', w: 50, d: 30 }, 0.1, 0.3),
+  };
+  for (const [name, faces] of Object.entries(others)) assert.deepEqual(cavitiesIn(faces), [], name);
+  const cone = binaryStl(
+    hollow(circle(6), 1, 4).map((face) => face.map(([x, y, z]) => (z > 3 ? [x / 9, y / 9, z] : [x, y, z]))),
+  );
+  assert.deepEqual(cavitiesOf(readStl(cone, 'cone.stl')), []);
+  assert.deepEqual(cavitiesOf(readProject(fixture('mini'))), []);
+});
+
+test('a lid that starts right where a layer is cut gets the earlier pause', () => {
+  const [{ pauseLayer, height }] = cavitiesIn(hollow(circle(6.3), 1, 3.5));
+  assert.equal(pauseLayer, 18);
+  near(height, 2.4, 1e-6);
+});
+
+test('adds only the pause when the model already has the pocket', () => {
+  const cut = embed(fixture('keychain'), {});
+  const forgotten = withoutPauses(cut.bytes);
+  assert.deepEqual(pauseHeights(readProject(forgotten), 1), []);
+  const { bytes, pauses, entries } = addPauses(forgotten);
+  assert.deepEqual(pauses, cut.pauses);
+  assert.equal(entries[0].level, 'ok');
+  const count = (archive, subtype) => fileText(archive, OBJECTS).split(`subtype="${subtype}"`).length - 1;
+  assert.equal(count(bytes, 'negative_part'), count(cut.bytes, 'negative_part'));
+  assert.deepEqual(pauseHeights(readProject(bytes), 1), pauseHeights(readProject(cut.bytes), 1));
+});
+
+test('finds again the pockets cut into an STL', () => {
+  const { bytes, entries, pauses } = carve(binaryStl(box(0, 0, 0, 40, 35, 6)), {});
+  const [cavity, ...rest] = cavitiesOf(readStl(bytes, 'carved.stl'));
+  assert.equal(rest.length, 0);
+  assert.deepEqual([cavity.pauseLayer], pauses);
+  allNear([cavity.x, cavity.y, cavity.w], [entries[0].insert.x, entries[0].insert.y, 25.5]);
 });
 
 test('magnet gaps follow the pocket type, unless edited', () => {

@@ -37,11 +37,13 @@ Everything runs in the browser. There is no account and no upload: your models s
 |---|---|
 | A Bambu Studio project (`.3mf`) | The same project with pockets and pauses in place. Painted colours, supports and settings are kept. |
 | Any `.stl` | The model with the pockets cut in, and the height where your slicer has to pause. |
+| A model that already has closed pockets | Just the pause at the right layer, and what fits inside. |
 
 ### Inserts
 
 - **Ready-made sizes** for NFC tags and cards, disc and block magnets, M3 to M8 nuts and euro coins. Circles, rectangles and hexagons can be any size.
 - **Closed pockets** seal the insert in the print, with a pause to put it in. **Open pockets**, at the bottom or at the top, are filled after printing and need no pause.
+- **Pockets already in the model** are found when you open it. Inlayer measures them, suggests the insert and adds only the pause.
 - **Several inserts in one model.** Those that end at the same height share one pause.
 - **Screw holes** for nuts: downwards, upwards or all the way through.
 

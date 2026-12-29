@@ -61,11 +61,12 @@ export function turnModel(project, axis) {
   placeOnBed(project);
 }
 
-/** Cuts pockets into an STL by adding their walls as inward-facing shells. */
+/** Cuts pockets into an STL by adding their walls as inward-facing shells. Those of the model stay as they are. */
 export function carveStl(project, material, entries) {
   const [{ transform }] = project.instances;
   const { positions } = project.objects.get('1').volumes[0].mesh;
-  const shells = entries.map(({ pocket }) => {
+  const added = entries.filter(({ insert }) => !insert.cavity);
+  const shells = added.map(({ pocket }) => {
     const problem = carveProblem(material, pocket);
     if (problem) throw new UserError(problem);
     const top = pocket.mode === 'top' ? pocket.surface.max : pocket.z1;

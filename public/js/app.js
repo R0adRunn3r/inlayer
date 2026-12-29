@@ -1,10 +1,11 @@
+import { fillCavity, findCavities } from './core/cavities.js';
 import { embedInserts } from './core/embed.js';
 import { UserError } from './core/errors.js';
 import { buildMaterial } from './core/material.js';
 import { findSpot, nearestSpot } from './core/placement.js';
 import { highestFloor, pocketNeeds, RECOMMENDED, resolvePocket, reviewInsert } from './core/pocket.js';
 import { changeMode, createInsert } from './core/presets.js';
-import { layerGrid, plateOrigin, readProject, restrictions } from './core/project.js';
+import { layerGrid, pauseHeights, plateOrigin, readProject, restrictions } from './core/project.js';
 import { carveStl, readStl, turnModel } from './core/stl.js';
 import { chooseLanguage, detectLanguage, formatLength, formatNumber, language, t } from './i18n/index.js';
 import { byId, saveFile } from './ui/dom.js';
@@ -24,6 +25,7 @@ const state = {
   grid: null,
   material: null,
   limits: [],
+  cavities: [],
   entries: [],
   selected: null,
   draft: createInsert('nfc-25'),
@@ -43,6 +45,7 @@ async function loadViewer() {
     viewer = new Viewer(byId('view'), byId('scene'), {
       onPlace: placeAt,
       onSelect: select,
+      onFound: useCavities,
       onMove({ x, y, z }) {
         const { insert } = state.selected;
         moveTo(insert, x, y);
@@ -77,19 +80,50 @@ function update(message = null) {
   showOutcome('');
   for (const entry of entries) {
     const { insert } = entry;
-    const highest = highestFloor(insert, grid, material);
-    insert.floorLayer = Math.min(highest, Math.max(LOWEST_FLOOR, insert.floorLayer ?? LOWEST_FLOOR));
+    if (!insert.cavity) {
+      const highest = highestFloor(insert, grid, material);
+      insert.floorLayer = Math.min(highest, Math.max(LOWEST_FLOOR, insert.floorLayer ?? LOWEST_FLOOR));
+    }
     entry.pocket = resolvePocket(insert, grid, material);
   }
   for (const entry of entries) Object.assign(entry, reviewInsert(entry, entries, material, grid));
   viewer.updateInserts(entries, state.selected);
+  viewer.showCavities(waitingCavities().map((cavity) => ({ cavity, z: grid.top(cavity.floorLayer) })));
   render();
 }
 
+function hintKey() {
+  if (state.selected) return state.selected.insert.cavity ? 'view.hintCavity' : 'view.hintMove';
+  if (state.entries.length) return 'view.hintNext';
+  return waitingCavities().length ? 'view.hintFound' : 'view.hintPlace';
+}
+
 function render() {
-  const hint = !state.entries.length ? 'view.hintPlace' : state.selected ? 'view.hintMove' : 'view.hintNext';
-  byId('hint').textContent = t(hint);
-  renderPanel({ ...state, insert: currentInsert(), allowedModes: allowedModes() }, select);
+  byId('hint').textContent = t(hintKey());
+  const view = { ...state, insert: currentInsert(), allowedModes: allowedModes(), waiting: waitingCavities() };
+  renderPanel(view, select);
+}
+
+/** Closed pockets the model already has. `isPaused` tells whether the project stops in time to fill them. */
+function readCavities() {
+  const { project, instance, material, grid } = state;
+  if (!allowedModes().includes('closed')) return [];
+  const pauses = pauseHeights(project, instance.plate);
+  const cavities = findCavities(material, grid).sort((a, b) => a.pauseLayer - b.pauseLayer);
+  return cavities.map((cavity) => {
+    const lid = grid.top(cavity.pauseLayer);
+    return { ...cavity, isPaused: pauses.some((z) => z < lid + 0.01 && z > lid - grid.layer - 0.01) };
+  });
+}
+
+const waitingCavities = () =>
+  state.cavities.filter((cavity) => !cavity.isPaused && !state.entries.some(({ insert }) => insert.cavity === cavity));
+
+function useCavities() {
+  const added = waitingCavities().map((cavity) => ({ insert: fillCavity(cavity) }));
+  state.entries.push(...added);
+  [state.selected] = added;
+  update();
 }
 
 function select(insert) {
@@ -118,6 +152,7 @@ function floorBelowClick(z, side, layers) {
 }
 
 function placeAt({ x, y, z, side, instance }) {
+  if (state.selected?.insert.cavity) return;
   if (instance !== state.instance) {
     openObject(instance, { keepView: true });
     if (!viewer.enabled) return;
@@ -156,17 +191,20 @@ function fixPosition() {
 }
 
 function startAnother() {
-  const { x, y, floorLayer, ...settings } = state.selected.insert;
-  state.draft = settings;
+  keepSettings(state.selected.insert);
   state.selected = null;
   update();
+}
+
+/** The next insert starts out like this one. */
+function keepSettings({ x, y, floorLayer, ...settings }) {
+  if (!settings.cavity) state.draft = settings;
 }
 
 function removeCurrent() {
   const { entries, selected } = state;
   if (selected) {
-    const { x, y, floorLayer, ...settings } = selected.insert;
-    state.draft = settings;
+    keepSettings(selected.insert);
     entries.splice(entries.indexOf(selected), 1);
   }
   state.selected = entries.at(-1) ?? null;
@@ -183,7 +221,20 @@ function changeLayers(id, value) {
   const { project, instance, entries, grid } = state;
   project.settings[id] = value;
   state.grid = layerGrid(project, instance);
-  for (const { insert } of entries) insert.floorLayer = state.grid.index(grid.top(insert.floorLayer));
+  state.cavities = readCavities();
+  const sameCavity = ({ x, y, floorLayer }) =>
+    state.cavities.find((cavity) => {
+      const climb = Math.abs(state.grid.top(cavity.floorLayer) - grid.top(floorLayer));
+      return Math.hypot(cavity.x - x, cavity.y - y) < 0.5 && climb <= grid.layer + state.grid.layer;
+    });
+  for (const { insert } of entries) {
+    if (insert.cavity) {
+      const cavity = sameCavity(insert.cavity);
+      Object.assign(insert, cavity ? fillCavity(cavity, insert.preset) : { cavity });
+    } else insert.floorLayer = state.grid.index(grid.top(insert.floorLayer));
+  }
+  state.entries = entries.filter(({ insert }) => insert.cavity !== undefined || !('cavity' in insert));
+  if (!state.entries.includes(state.selected)) state.selected = null;
 }
 
 function onFieldInput(id) {
@@ -208,6 +259,7 @@ function openObject(instance, { keepView = false } = {}) {
   const limits = restrictions(project, instance);
   if (Math.abs(material.bounds[2]) > 0.05) limits.push({ key: 'limit.floating', rules: POCKET_TYPES });
   Object.assign(state, { instance, material, limits, grid: layerGrid(project, instance), entries: [], selected: null });
+  state.cavities = readCavities();
   useAllowedMode(state.draft);
   viewer.enabled = allowedModes().length > 0;
   byId('work').hidden = !viewer.enabled;
@@ -311,7 +363,8 @@ async function openExample(example) {
 function buildOutput() {
   const { project, instance, material, grid, entries, fileName } = state;
   const named = entries.map((entry) => ({ ...entry, name: insertName(entry.insert) }));
-  const base = `${fileName.replace(/\.(3mf|stl)$/i, '')} ${t('output.suffix')}`;
+  const suffix = entries.every(({ insert }) => insert.cavity) ? 'output.paused' : 'output.suffix';
+  const base = `${fileName.replace(/\.(3mf|stl)$/i, '')} ${t(suffix)}`;
   if (project.kind === '3mf') return { name: `${base}.3mf`, ...embedInserts(project, instance, named) };
 
   const { bytes, pauses } = carveStl(project, material, named);
@@ -365,6 +418,8 @@ async function checkGcode() {
     z0,
     z1,
     pauseZ: pauseLayer && grid.top(pauseLayer),
+    // The floor and the walls of a pocket of the model may have any shape: only the room for the insert counts.
+    ...(insert.cavity && { cavity: true, sideGap: -0.3, z0: (z0 + z1) / 2 }),
   }));
   const plate = project.plates.findIndex(({ id }) => id === instance.plate) + 1;
   const file = await saveOnServer();
@@ -436,6 +491,7 @@ function onKeyDown(event) {
     return;
   }
   const { insert } = selected;
+  if (insert.cavity) return;
   moveTo(insert, insert.x + move[0], insert.y + move[1]);
   changeFloor(insert.floorLayer + move[2]);
 }
@@ -479,10 +535,14 @@ function listen() {
   onChange('plate', (id) => openObject(state.project.instances.find(({ plate }) => plate === Number(id))));
   onChange('object', (index) => openObject(state.project.instances[index], { keepView: true }));
 
+  onClick('use-cavities', useCavities);
   onClick('add', startAnother);
   onClick('remove', removeCurrent);
   onClick('fix', fixPosition);
-  onChange('preset', (id) => changeInsert(createInsert(id, { rot: currentInsert().rot })));
+  onChange('preset', (id) => {
+    const { cavity, rot } = currentInsert();
+    changeInsert(cavity ? fillCavity(cavity, id) : createInsert(id, { rot }));
+  });
   onChange('shape', (shape) => changeInsert({ shape }));
   onChange('mode', (mode) => changeInsert(changeMode(currentInsert(), mode)));
   onChange('bore-direction', (boreDirection) => changeInsert({ boreDirection }));
