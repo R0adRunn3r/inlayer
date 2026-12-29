@@ -1,0 +1,266 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildMaterial } from '../public/js/core/material.js';
+import { invert, multiply, transformPoint } from '../public/js/core/matrix.js';
+import { measure } from '../public/js/core/measure.js';
+import { nearestSpot } from '../public/js/core/placement.js';
+import { pocketNeeds, resolvePocket } from '../public/js/core/pocket.js';
+import { PRESETS } from '../public/js/core/presets.js';
+import { layerGrid, readProject, restrictions } from '../public/js/core/project.js';
+import { footprint, prism } from '../public/js/core/shapes.js';
+import { readStl, turnModel } from '../public/js/core/stl.js';
+import { asciiStl, binaryStl, box, carve, edit, embed, fileText, fixture, place, TAG } from './helpers.js';
+
+const LAYER_GCODE = 'Metadata/custom_gcode_per_layer.xml';
+const OBJECTS = 'Metadata/model_settings.config';
+
+const near = (actual, expected, tolerance = 0.05) =>
+  assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} should be about ${expected}`);
+const allNear = (actual, expected) => expected.forEach((value, i) => near(actual[i], value));
+
+function inspect(project) {
+  const [instance] = project.instances;
+  const grid = layerGrid(project, instance);
+  const material = buildMaterial(project, instance);
+  const review = (insert) => measure(material, resolvePocket({ ...TAG, ...insert }, grid, material));
+  return { instance, grid, material, review, bounds: material.bounds };
+}
+
+const slab = (width, depth, height) => readStl(binaryStl(box(0, 0, 0, width, depth, height)), 'slab.stl');
+
+test('matrices invert and multiply', () => {
+  const matrix = [0.8, 0.3, 0, -0.5, 1.2, 0.1, 0, 0.2, 0.9, 12, -7, 3];
+  const point = transformPoint(multiply(matrix, invert(matrix)), 1, 2, 3);
+  [1, 2, 3].forEach((value, i) => near(point[i], value, 1e-9));
+});
+
+test('pocket meshes are closed and have the right volume', () => {
+  const hexagon = 2 * Math.sqrt(3) * 16 * 2;
+  const hole = Math.PI * 4;
+  const cases = [
+    [{ shape: 'circle', w: 10 }, undefined, Math.PI * 50],
+    [{ shape: 'rect', w: 20, d: 10, rot: 33 }, undefined, 400],
+    [{ shape: 'hex', w: 8, rot: 10 }, undefined, hexagon],
+    [{ shape: 'hex', w: 8 }, { radius: 2, lo: -3, hi: 2 }, hexagon + hole * 3],
+    [{ shape: 'rect', w: 8, d: 8, rot: 20 }, { radius: 2, lo: -3, hi: 6 }, 128 + hole * 7],
+  ];
+  for (const [shape, bore, expected] of cases) {
+    const { vertices, triangles } = prism(footprint(shape).points, 0, 2, bore);
+    const volume = triangles.reduce((sum, corners) => {
+      const [a, b, c] = corners.map((i) => vertices[i]);
+      const cross = [b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]];
+      return sum + (a[0] * cross[0] + a[1] * cross[1] + a[2] * cross[2]) / 6;
+    }, 0);
+    near(volume, expected, 0.2);
+
+    const name = (i) => vertices[i].map((value) => value.toFixed(5)).join();
+    const edges = new Set(
+      triangles
+        .flatMap(([a, b, c]) => [
+          [a, b],
+          [b, c],
+          [c, a],
+        ])
+        .map(([a, b]) => `${name(a)}|${name(b)}`),
+    );
+    for (const edge of edges) assert.ok(edges.has(edge.split('|').reverse().join('|')), 'open edge');
+  }
+});
+
+test('reads a Bambu Studio project', () => {
+  const project = readProject(fixture('mini'));
+  const { bounds, material } = inspect(project);
+  assert.equal(project.instances.length, 1);
+  assert.equal(project.settings.layer, 0.2);
+  assert.equal(project.settings.pauseGcode, 'M400 U1');
+  assert.deepEqual(project.settings.bed, [180, 180]);
+  near(bounds[2], 0);
+  near(bounds[5], 37.5);
+  assert.ok(material.defects < 0.001);
+});
+
+test('measures the plastic around a tag in a 3.6 mm base', () => {
+  const { review, bounds } = inspect(readProject(fixture('mini')));
+  const x = (bounds[0] + bounds[3]) / 2;
+  const y = (bounds[1] + bounds[4]) / 2;
+  const centred = review({ x, y, floorLayer: 3 });
+  assert.equal(centred.outside, 0);
+  near(centred.wall, 3.25, 0.35);
+  near(centred.below, 0.6);
+  near(centred.above, 1.8);
+  near(review({ x: x + 2, y, floorLayer: 3 }).wall, 1.25, 0.35);
+  assert.ok(review({ x: x + 6, y, floorLayer: 3 }).outside > 0);
+  assert.ok(review({ x, y, floorLayer: 13 }).outside > 0.3);
+});
+
+test('measures the wall of a rotated rectangle from its real edge', () => {
+  const { review } = inspect(slab(60, 60, 6));
+  const block = { shape: 'rect', w: 40, d: 10, h: 2, x: 90, y: 112, floorLayer: 5 };
+  near(review(block).wall, 2.75, 0.25);
+  assert.ok(review({ ...block, rot: 45 }).outside > 0);
+  assert.equal(review({ ...block, rot: 45, y: 90 }).outside, 0);
+});
+
+test('open pockets reach the bed or the surface and need no pause', () => {
+  const { grid, material, review } = inspect(slab(40, 40, 10));
+  const magnet = { ...TAG, w: 10, h: 3, x: 90, y: 90 };
+  const bottom = resolvePocket({ ...magnet, mode: 'bottom' }, grid, material);
+  const top = resolvePocket({ ...magnet, mode: 'top' }, grid, material);
+  assert.deepEqual([bottom.z0, bottom.z1, bottom.pauseLayer], [0, 3.2, null]);
+  near(measure(material, bottom).above, 6.8);
+  assert.equal(top.pauseLayer, null);
+  near(top.z0, 6.8, 1e-3);
+  near(top.z1, 10, 1e-3);
+  near(measure(material, top).below, 6.8);
+  assert.ok(review({ ...magnet, mode: 'top', x: 108 }).outside > 0);
+});
+
+test('several inserts find room without touching each other', () => {
+  const small = { w: 10, h: 2 };
+  const { grid, material, entries } = place(slab(60, 40, 5), [{}, small, small, { shape: 'hex', w: 8, h: 2 }]);
+  assert.equal(entries.length, 4);
+  for (const { size } of entries) {
+    assert.equal(size.outside, 0);
+    assert.ok(size.wall >= 0.7);
+  }
+  const [{ pocket: tag }] = entries;
+  const overlapping = resolvePocket({ ...TAG, ...small, x: tag.x + 5, y: tag.y, floorLayer: 3 }, grid, material);
+  assert.equal(measure(material, overlapping).outside, 0);
+  assert.ok(measure(material, overlapping, [tag]).outside > 0);
+});
+
+test('finds no spot when an insert is too large', () => {
+  assert.equal(embed(fixture('mini'), { w: 38 }).entries, null);
+  assert.equal(embed(fixture('mini'), { shape: 'rect', w: 40, d: 5 }).entries, null);
+});
+
+test('automatic spots avoid holes and follow the chosen side', () => {
+  const [{ size }] = embed(fixture('keychain'), {}).entries;
+  assert.equal(size.outside, 0);
+  assert.ok(size.wall >= 0.8);
+  const floorFrom = (from) => embed(fixture('mini'), { w: 8, h: 0.4, from }).entries[0].insert.floorLayer;
+  assert.ok(floorFrom('top') > floorFrom('bottom') + 20);
+});
+
+test('finds the valid spot nearest to a point', () => {
+  const { grid, material, review, bounds } = inspect(readProject(fixture('keychain')));
+  const corner = { x: bounds[3] - 5, y: (bounds[1] + bounds[4]) / 2, floorLayer: 3 };
+  const spot = nearestSpot(material, grid, pocketNeeds(TAG, grid), corner);
+  assert.ok(spot.distance > 5 && spot.distance < 14);
+  assert.equal(review(spot).outside, 0);
+});
+
+test('keeps meshes and painted colours untouched', () => {
+  const source = fixture('mini-two-colours');
+  const mesh = '3D/Objects/object_1.model';
+  assert.match(fileText(source, mesh), /paint_color/);
+  assert.equal(fileText(embed(source, {}).bytes, mesh), fileText(source, mesh));
+});
+
+test('adds the pause among existing colour changes, in order of height', () => {
+  const colourChanges = (z) => `<?xml version="1.0" encoding="utf-8"?>
+<custom_gcodes_per_layer>
+<plate>
+<plate_info id="1"/>
+<layer top_z="${z}" type="2" extruder="2" color="#FF0000" extra="" gcode="tool_change"/>
+<layer top_z="20" type="2" extruder="1" color="#FFFFFF" extra="" gcode="tool_change"/>
+<mode value="MultiAsSingle"/>
+</plate>
+</custom_gcodes_per_layer>
+`;
+  const withChanges = (z) => edit(fixture('mini-two-colours'), { add: { [LAYER_GCODE]: colourChanges(z) } });
+  const text = fileText(embed(withChanges(1), {}).bytes, LAYER_GCODE);
+  const events = [...text.matchAll(/top_z="([^"]+)" type="(\d)"/g)].map(([, z, type]) => [z, type]);
+  assert.deepEqual(events, [
+    ['1', '2'],
+    ['2', '1'],
+    ['20', '2'],
+  ]);
+  assert.equal(text.match(/<mode /g).length, 1);
+  assert.throws(() => embed(withChanges(2), {}), { key: 'error.layerTaken', vars: { layer: 10 } });
+});
+
+test('shares pauses at the same height and adds none for open pockets', () => {
+  const pausesFor = (...inserts) => {
+    const { bytes, pauses } = embed(fixture('keychain'), inserts);
+    const written = fileText(bytes, LAYER_GCODE)?.match(/type="1"/g)?.length ?? 0;
+    assert.equal(written, pauses.length);
+    return written;
+  };
+  assert.equal(pausesFor({ w: 10, h: 0.4 }, { w: 10, h: 0.4 }), 1);
+  assert.equal(pausesFor({ w: 10, h: 0.4 }, { w: 10, h: 1 }), 2);
+  assert.equal(pausesFor({ w: 10, h: 2, mode: 'bottom' }), 0);
+});
+
+test('a processed project can be opened again to add more', () => {
+  const tag = { w: 10, h: 0.4 };
+  const once = embed(fixture('keychain'), tag);
+  const twice = embed(once.bytes, tag);
+  const [a, b] = [once.entries[0].pocket, twice.entries[0].pocket];
+  assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 10);
+  assert.equal(fileText(twice.bytes, OBJECTS).match(/negative_part/g).length, 2);
+  assert.equal(fileText(twice.bytes, LAYER_GCODE).match(/type="1"/g).length, 1);
+});
+
+test('refuses closed pockets where a pause cannot work, but allows open ones', () => {
+  const cases = {
+    'limit.byObject': { settings: { print_sequence: 'by object' } },
+    'limit.raft': { settings: { raft_layers: '3' } },
+    'limit.variableLayers': { add: { 'Metadata/layer_heights_profile.txt': 'object_id=1|0;0.2;0.2;0.2' } },
+  };
+  for (const [key, change] of Object.entries(cases)) {
+    const archive = edit(fixture('mini'), change);
+    const project = readProject(archive);
+    assert.deepEqual(
+      restrictions(project, project.instances[0]).map((limit) => limit.key),
+      [key],
+    );
+    assert.throws(() => embed(archive, {}), { key });
+    assert.ok(embed(archive, { w: 6, h: 2, mode: 'top' }).bytes);
+  }
+});
+
+test('rejects files that are not projects', () => {
+  assert.throws(() => readProject(new Uint8Array([1, 2, 3])), { key: 'error.zip' });
+});
+
+test('reads binary and text STL files and puts them on the bed', () => {
+  const faces = box(-100, 5, 7, -60, 40, 12);
+  for (const bytes of [binaryStl(faces), asciiStl(faces)]) {
+    allNear(inspect(readStl(bytes, 'part.stl')).bounds, [70, 72.5, 0, 110, 107.5, 5]);
+  }
+  const upright = slab(40, 5, 35);
+  turnModel(upright, 'x');
+  allNear(inspect(upright).bounds, [70, 72.5, 0, 110, 107.5, 5]);
+  turnModel(upright, 'y');
+  near(inspect(upright).bounds[5], 40);
+});
+
+test('cuts empty pockets into an STL', () => {
+  const nut = { shape: 'hex', w: 8, h: 3, mode: 'bottom', x: 104, y: 78 };
+  const { bytes, entries } = carve(binaryStl(box(0, 0, 0, 40, 35, 8)), [{}, nut]);
+  const { material, bounds } = inspect(readStl(bytes, 'carved.stl'));
+  assert.equal(material.defects, 0);
+  allNear(bounds, [70, 72.5, 0, 110, 107.5, 8]);
+  for (const { insert, pocket } of entries) {
+    const probe = (z0, z1) =>
+      measure(material, { ...pocket, footprint: footprint(insert), mode: 'closed', z0, z1 }).outside;
+    assert.equal(probe(pocket.z0 + 0.05, pocket.z1 - 0.05), 1);
+    assert.equal(probe(pocket.z1 + 0.05, pocket.z1 + 0.4), 0);
+  }
+});
+
+test('explains why an STL cannot be read or cut', () => {
+  const base = box(0, 0, 0, 40, 35, 5);
+  const centre = { x: 90, y: 90 };
+  assert.throws(() => readStl(new TextEncoder().encode('not an STL'), 'x'), { key: 'error.stl' });
+  const overlapping = binaryStl([...base, ...box(10, 10, 0.3, 30, 30, 9)]);
+  assert.throws(() => carve(overlapping, { ...centre, floorLayer: 3 }), { key: 'error.stlOverlap' });
+  const uneven = binaryStl([...base, ...box(20, 0, 5, 40, 35, 6)]);
+  assert.throws(() => carve(uneven, { ...centre, w: 10, h: 2, mode: 'top' }), { key: 'error.stlUneven' });
+  assert.ok(carve(binaryStl([...base, ...box(10, 10, 4, 30, 30, 9)]), {}).bytes);
+});
+
+test('preset ids are unique', () => {
+  assert.equal(new Set(PRESETS.map(({ id }) => id)).size, PRESETS.length);
+});

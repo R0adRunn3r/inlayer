@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inlayer: put NFC tags, magnets and nuts inside your 3D prints</title>
+    <meta
+      name="description"
+      content="Embed NFC tags, magnets and nuts in any STL or Bambu Studio project: Inlayer cuts the pocket and finds the layer to pause at. Free, in your browser."
+    />
+    <link rel="canonical" href="https://inlayer.punktomato.com/" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="alternate icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
+    <link rel="apple-touch-icon" href="icons/icon-180.png" />
+    <meta name="theme-color" content="#e4e9ea" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Inlayer" />
+    <meta property="og:title" content="Inlayer: put NFC tags, magnets and nuts inside your 3D prints" />
+    <meta
+      property="og:description"
+      content="Open a model and pick the spot: Inlayer cuts the pocket and finds the layer to pause at. Free, in your browser, nothing is uploaded."
+    />
+    <meta property="og:url" content="https://inlayer.punktomato.com/" />
+    <meta property="og:image" content="https://inlayer.punktomato.com/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A keychain in the Inlayer editor with an NFC tag inside" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Inlayer",
+        "url": "https://inlayer.punktomato.com/",
+        "description": "Cuts pockets for NFC tags, magnets, nuts and coins into 3D models and works out when the printer has to pause.",
+        "image": "https://inlayer.punktomato.com/og-image.jpg",
+        "applicationCategory": "DesignApplication",
+        "operatingSystem": "Any, in a web browser",
+        "inLanguage": ["en", "it"],
+        "browserRequirements": "Requires JavaScript and WebGL.",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+        "featureList": [
+          "Pockets for NFC tags, magnets, nuts, coins and custom shapes",
+          "Pauses added to Bambu Studio projects (.3mf)",
+          "Pockets cut into STL files for any slicer",
+          "Closed pockets, or open at the top or bottom",
+          "Live cross-section with the plastic left around each insert",
+          "Ready-to-print examples: NFC keychains, miniature bases, magnets",
+          "No account, no upload"
+        ],
+        "author": { "@type": "Person", "name": "R0adRunn3r", "url": "https://github.com/R0adRunn3r" },
+        "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+        "sameAs": ["https://github.com/R0adRunn3r/inlayer"]
+      }
+    </script>
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three.module.js" } }
+    </script>
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <main id="view" tabindex="0" data-t-label="view.label">
+      <canvas id="scene"></canvas>
+
+      <div id="home">
+        <header>
+          <p class="brand"><img src="favicon.svg" alt="" width="44" height="44" /> Inlayer</p>
+          <nav>
+            <a
+              class="icon"
+              href="https://github.com/R0adRunn3r/inlayer"
+              title="Source code on GitHub"
+              data-t-label="home.source"
+            >
+              <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"
+                />
+              </svg>
+            </a>
+            <select class="language" data-t-label="home.language">
+              <option value="en" lang="en">English</option>
+              <option value="it" lang="it">Italiano</option>
+            </select>
+          </nav>
+        </header>
+
+        <h1 data-t="home.title">Put NFC tags, magnets and nuts inside your 3D prints</h1>
+        <p class="intro" data-t="home.intro">
+          Open your model and pick the spot, for a tag, a magnet, a nut, a coin or any simple shape. Inlayer cuts the
+          pocket and works out when the printer has to pause.
+        </p>
+        <p class="open">
+          <button id="open-file" class="primary" data-t="home.open">Open a file</button>
+          <span data-t="home.drop">or drop it anywhere on this page</span>
+        </p>
+        <p id="home-error" class="error" role="alert" hidden></p>
+        <noscript><p class="error">Inlayer runs in your browser and needs JavaScript.</p></noscript>
+        <ul>
+          <li data-t="home.3mf">
+            <b>.3mf</b> projects from Bambu Studio come back with pockets and pauses in place. Colours, supports and
+            settings are kept.
+          </li>
+          <li data-t="home.stl">
+            <b>.stl</b> models come back with the pockets, plus the height where your slicer has to pause.
+          </li>
+          <li data-t="home.private">Everything runs in your browser. Your files are never uploaded.</li>
+        </ul>
+
+        <section id="examples">
+          <h2 data-t="home.examples">Start from an example</h2>
+          <p data-t="home.examplesHint">
+            Ready to print, with the inserts already in place. The bevelled edge marks the top.
+          </p>
+          <h3 data-t="home.keychains">NFC keychains</h3>
+          <p data-t="home.keychainsHint">
+            Each shape has a different thickness above the tag, so you can find out how much plastic your phone reads
+            through.
+          </p>
+          <div id="keychains" class="cards"></div>
+          <h3 data-t="home.objects">Other objects</h3>
+          <p data-t="home.objectsHint">
+            A plate to share your Wi-Fi, two bases for miniatures, a fridge magnet and a knob for M3 screws.
+          </p>
+          <div id="objects" class="cards"></div>
+        </section>
+
+        <section id="faq">
+          <h2 data-t="faq.title">Questions</h2>
+          <div class="questions">
+            <div>
+              <h3 data-t="faq.embed">How do I embed an NFC tag in a 3D print?</h3>
+              <p data-t="faq.embedAnswer">
+                Open your model, click where the tag goes and download the result. The printer pauses just before the
+                pocket is closed: lay the tag in flat and resume. The next layers seal it in.
+              </p>
+            </div>
+            <div>
+              <h3 data-t="faq.depth">How much plastic can a phone read an NFC tag through?</h3>
+              <p data-t="faq.depthAnswer">
+                With a 25 mm tag, 1 or 2 mm is a safe choice, and many phones manage more. Filaments with metal or
+                carbon can block the signal. The keychains above are made to find out what your phone can do.
+              </p>
+            </div>
+            <div>
+              <h3 data-t="faq.magnets">Can I put magnets inside a print?</h3>
+              <p data-t="faq.magnetsAnswer">
+                Yes. The easiest way is an open pocket, filled with a drop of glue after printing. In a closed pocket
+                the magnet goes in during the pause: glue it down, because the nozzle can lift it, and check its
+                polarity first.
+              </p>
+            </div>
+            <div>
+              <h3 data-t="faq.slicers">Does it work with OrcaSlicer, PrusaSlicer or Cura?</h3>
+              <p data-t="faq.slicersAnswer">
+                Yes, with STL files. Inlayer cuts the pocket and tells you the height, and you add the pause in your
+                slicer. Check in the preview that the pocket is empty, because a slicer may fill closed holes. Pauses
+                are added for you only in Bambu Studio projects.
+              </p>
+            </div>
+            <div>
+              <h3 data-t="faq.printers">Which 3D printers can I use?</h3>
+              <p data-t="faq.printersAnswer">
+                Any printer that can pause at a given layer. Bambu Studio projects use the pause of the printer they
+                were saved for. Open pockets need no pause, so they work on every printer.
+              </p>
+            </div>
+            <div>
+              <h3 data-t="faq.free">Is it free, and are my files uploaded?</h3>
+              <p data-t="faq.freeAnswer">
+                It is free and open source, with no account. Your browser does all the work, so your models never leave
+                your computer.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <footer>
+          <a href="https://github.com/R0adRunn3r/inlayer/issues/new/choose" data-t="home.feedback"
+            >Report a bug or suggest an idea</a
+          >
+          <a href="https://ko-fi.com/r0adrunn3r">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 22 22"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            >
+              <path d="M4 9h12v5a5 5 0 01-5 5H9a5 5 0 01-5-5z M16 10h1.5a2.5 2.5 0 010 5H16 M8 3v3 M12 3v3" />
+            </svg>
+            <span data-t="home.donate">Buy me a coffee</span>
+          </a>
+        </footer>
+      </div>
+
+      <p id="loading" role="status" data-t="view.loading" hidden>Reading the model…</p>
+      <p id="hint" hidden></p>
+      <div id="view-tools" hidden>
+        <label>
+          <span data-t="view.opacity">Opacity</span>
+          <input id="opacity" type="range" min="0.12" max="1" step="0.02" value="0.45" />
+        </label>
+        <div class="button-group" role="group" data-t-label="view.angles">
+          <button data-look="iso" data-t="view.iso">3D</button>
+          <button data-look="top" data-t="view.top">Top</button>
+          <button data-look="bottom" data-t="view.bottom">Bottom</button>
+          <button data-look="front" data-t="view.front">Front</button>
+        </div>
+      </div>
+    </main>
+
+    <aside id="panel" hidden>
+      <header>
+        <button id="go-home" class="icon" title="Home" data-t-label="file.home">
+          <img src="favicon.svg" alt="" width="28" height="28" />
+        </button>
+        <p id="file-name"></p>
+        <button id="open-another" class="link" data-t="file.open">Open another</button>
+        <select class="language" data-t-label="home.language">
+          <option value="en" lang="en">EN</option>
+          <option value="it" lang="it">IT</option>
+        </select>
+      </header>
+
+      <div id="panel-body">
+        <label id="plate-row" class="row" hidden>
+          <span data-t="file.plate">Plate</span>
+          <select id="plate"></select>
+        </label>
+        <label id="object-row" class="row" hidden>
+          <span data-t="file.object">Object</span>
+          <select id="object"></select>
+        </label>
+        <p id="limit" class="notice" role="alert" hidden></p>
+
+        <div id="work">
+          <section id="layers" hidden>
+            <h2 data-t="layers.title">Model and layers</h2>
+            <div class="fields">
+              <label>
+                <span data-t="layers.height">Layer height</span>
+                <span class="unit"><input id="layer" inputmode="decimal" autocomplete="off" /> mm</span>
+              </label>
+              <label>
+                <span data-t="layers.first">First layer</span>
+                <span class="unit"><input id="firstLayer" inputmode="decimal" autocomplete="off" /> mm</span>
+              </label>
+            </div>
+            <p class="note" data-t="layers.hint">
+              Slice with these same values, or the pause will land at the wrong height.
+            </p>
+            <div class="buttons">
+              <button id="turn-x" data-t="layers.turnX">Turn around X</button>
+              <button id="turn-y" data-t="layers.turnY">Turn around Y</button>
+            </div>
+          </section>
+
+          <section>
+            <h2 data-t="inserts.title">Inserts</h2>
+            <ul id="insert-list"></ul>
+            <div id="list-actions" class="buttons">
+              <button id="add" data-t="inserts.add">Add another</button>
+              <button id="remove"></button>
+            </div>
+            <p id="verdict" role="status" hidden></p>
+            <button id="fix" class="wide" hidden></button>
+          </section>
+
+          <section>
+            <label class="row">
+              <span data-t="insert.type">Insert</span>
+              <select id="preset"></select>
+            </label>
+            <label class="row">
+              <span data-t="insert.shape">Shape</span>
+              <select id="shape"></select>
+            </label>
+            <label class="row">
+              <span data-t="insert.pocket">Pocket</span>
+              <select id="mode"></select>
+            </label>
+            <div class="fields">
+              <label>
+                <span id="w-label"></span>
+                <span class="unit"><input id="w" inputmode="decimal" autocomplete="off" /> mm</span>
+              </label>
+              <label id="d-row">
+                <span data-t="insert.width">Width</span>
+                <span class="unit"><input id="d" inputmode="decimal" autocomplete="off" /> mm</span>
+              </label>
+              <label>
+                <span data-t="insert.thickness">Thickness</span>
+                <span class="unit"><input id="h" inputmode="decimal" autocomplete="off" /> mm</span>
+              </label>
+              <label id="rot-row">
+                <span data-t="insert.rotation">Rotation</span>
+                <span class="unit"><input id="rot" inputmode="decimal" autocomplete="off" /> °</span>
+              </label>
+            </div>
+            <details>
+              <summary data-t="insert.fit">Clearance and screw hole</summary>
+              <div class="fields">
+                <label>
+                  <span data-t="insert.sideGap">Gap at the sides</span>
+                  <span class="unit"><input id="sideGap" inputmode="decimal" autocomplete="off" /> mm</span>
+                </label>
+                <label>
+                  <span data-t="insert.topGap">Gap above</span>
+                  <span class="unit"><input id="topGap" inputmode="decimal" autocomplete="off" /> mm</span>
+                </label>
+                <label>
+                  <span data-t="insert.bore">Screw hole</span>
+                  <select id="bore-direction"></select>
+                </label>
+                <label id="bore-row">
+                  <span data-t="insert.boreDiameter">Hole diameter</span>
+                  <span class="unit"><input id="bore" inputmode="decimal" autocomplete="off" /> mm</span>
+                </label>
+              </div>
+            </details>
+          </section>
+
+          <section>
+            <h2 data-t="position.title">Position</h2>
+            <div class="buttons">
+              <button id="place-bottom"></button>
+              <button id="place-top" data-t="position.top">Near the top</button>
+            </div>
+            <div id="height-row" class="row">
+              <label for="floor" data-t="position.height">Height</label>
+              <button id="floor-down" data-t-label="position.down">−</button>
+              <input id="floor" type="range" min="2" max="10" step="1" />
+              <button id="floor-up" data-t-label="position.up">+</button>
+            </div>
+          </section>
+
+          <section id="sizes" hidden>
+            <h2 data-t="size.title">Around the insert</h2>
+            <canvas id="section" width="640" height="300" role="img" data-t-label="size.section"></canvas>
+            <dl>
+              <dt data-t="size.below">Plastic below</dt>
+              <dd id="size-below"></dd>
+              <dt data-t="size.above">Plastic above</dt>
+              <dd id="size-above"></dd>
+              <dt data-t="size.wall">Side wall</dt>
+              <dd id="size-wall"></dd>
+              <dt data-t="size.pauseAt">Pause</dt>
+              <dd id="size-pause"></dd>
+            </dl>
+            <p id="reading"></p>
+            <p id="tip" class="note"></p>
+            <p id="defects" class="notice" data-t="size.defects">
+              The surface of this model has gaps. Check the preview in your slicer carefully.
+            </p>
+          </section>
+
+          <section id="steps" hidden>
+            <h2 id="steps-title"></h2>
+            <ol id="step-list"></ol>
+          </section>
+        </div>
+      </div>
+
+      <footer id="actions" hidden>
+        <p id="fix-first" class="bad" data-t="action.fixFirst" hidden>
+          Move or remove the inserts marked in red first.
+        </p>
+        <button id="open-bambu" class="primary wide" data-t="action.openBambu" hidden>Open in Bambu Studio</button>
+        <div class="buttons">
+          <button id="check" data-t="action.check" hidden>Check the G-code</button>
+          <button id="download"></button>
+        </div>
+        <p id="outcome" role="status" hidden></p>
+      </footer>
+    </aside>
+
+    <input id="file" type="file" accept=".3mf,.stl" hidden />
+
+    <!-- Anonymous visit count, without cookies (https://www.goatcounter.com). It skips localhost. -->
+    <script data-goatcounter="https://inlayer.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+  </body>
+</html>
