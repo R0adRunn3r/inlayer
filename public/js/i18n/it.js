@@ -33,7 +33,7 @@ export default {
     'Con un tag da 25 mm, 1 o 2 mm sono una scelta sicura, e molti telefoni arrivano oltre. I filamenti con metallo o carbonio possono bloccare il segnale. I portachiavi qui sopra servono proprio a scoprire che cosa riesce a fare il tuo telefono.',
   'faq.magnets': 'Posso mettere dei magneti dentro una stampa?',
   'faq.magnetsAnswer':
-    'Sì. Il modo più semplice è un incavo aperto, da riempire a stampa finita con una goccia di colla. In un incavo chiuso il magnete si inserisce durante la pausa: incollalo, perché l’ugello può sollevarlo, e controlla prima la polarità.',
+    'Sì. Il modo più sicuro è un incavo aperto: incolli il magnete a stampa finita. In un incavo chiuso si inserisce durante la pausa, e può attaccarsi alle parti metalliche della testina. Controlla la polarità, incollalo e aspetta che la colla faccia presa prima di riprendere.',
   'faq.slicers': 'Funziona con OrcaSlicer, PrusaSlicer o Cura?',
   'faq.slicersAnswer':
     'Sì, con i file STL. Inlayer crea l’incavo e ti dice la quota, e tu aggiungi la pausa nel tuo slicer. Controlla in anteprima che l’incavo sia vuoto, perché uno slicer può riempire i vuoti chiusi. Le pause vengono inserite in automatico solo nei progetti di Bambu Studio.',
@@ -170,7 +170,7 @@ export default {
   'size.defects': 'La superficie di questo modello ha dei buchi. Controlla bene l’anteprima nel tuo slicer.',
 
   'tip.magnet':
-    'L’ugello può sollevare il magnete e il calore può indebolirlo. Incollalo e controlla la polarità, oppure usa un incavo aperto.',
+    'Meglio un incavo aperto: incolli il magnete a stampa finita. In uno chiuso può attaccarsi alle parti metalliche della testina. Controlla la polarità, incollalo e aspetta che la colla faccia presa prima di riprendere. Il calore può indebolirlo.',
   'tip.open': 'Si inserisce a stampa finita, quindi la stampante non si ferma. Fissalo con una goccia di colla.',
   'tip.nut': 'Senza foro la vite non può raggiungere il dado, a meno che il modello non ne abbia già uno.',
 

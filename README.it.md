@@ -87,7 +87,7 @@ Poi apri http://localhost:4177. I progetti aperti in Bambu Studio vengono salvat
 - **L'inserto non deve sporgere** dall'incavo durante la pausa, altrimenti l'ugello lo urta. Prima misuralo, adesivo compreso.
 - **Fissalo.** Nelle stampanti con il piatto mobile un inserto libero può spostarsi: usa il suo adesivo o una goccia di colla.
 - **I tag NFC** si leggono meglio attraverso 1 o 2 mm di plastica. Evita i filamenti con metallo o carbonio, e prova il tag con il telefono prima di riprendere.
-- **I magneti** possono essere sollevati dall'ugello e indeboliti dal calore, e quelli forti possono rovinare un piatto magnetico. Un incavo aperto evita tutti e tre i problemi.
+- **I magneti** possono attaccarsi alle parti metalliche della testina e perdere forza con il calore, e quelli forti possono rovinare un piatto magnetico. Un incavo aperto evita tutti e tre i problemi.
 - **Gioco.** I tag NFC sono stati provati su stampe reali. I valori per magneti e dadi sono un punto di partenza: adattali alla tua stampante in *Gioco e foro per la vite*.
 
 <details>

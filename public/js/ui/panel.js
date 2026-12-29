@@ -135,6 +135,7 @@ function renderSizes({ selected, entries, material }) {
   byId('reading').textContent = t(fromBelow ? 'size.readBelow' : 'size.readAbove', { length: depth });
   const tip = tipFor(insert);
   byId('tip').hidden = !tip;
+  byId('tip').className = tip === 'tip.magnet' ? 'notice' : 'note';
   byId('tip').textContent = tip && t(tip);
   byId('defects').hidden = material.defects < 0.01;
   drawSection(byId('section'), material, entries, selected, t('size.pause'));

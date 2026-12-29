@@ -31,7 +31,7 @@ export default {
     'With a 25 mm tag, 1 or 2 mm is a safe choice, and many phones manage more. Filaments with metal or carbon can block the signal. The keychains above are made to find out what your phone can do.',
   'faq.magnets': 'Can I put magnets inside a print?',
   'faq.magnetsAnswer':
-    'Yes. The easiest way is an open pocket, filled with a drop of glue after printing. In a closed pocket the magnet goes in during the pause: glue it down, because the nozzle can lift it, and check its polarity first.',
+    'Yes. The safest way is an open pocket: glue the magnet in after printing. In a closed pocket it goes in during the pause, and it can jump onto the metal parts of the print head. Check its polarity, glue it down and let the glue set before you resume.',
   'faq.slicers': 'Does it work with OrcaSlicer, PrusaSlicer or Cura?',
   'faq.slicersAnswer':
     'Yes, with STL files. Inlayer cuts the pocket and tells you the height, and you add the pause in your slicer. Check in the preview that the pocket is empty, because a slicer may fill closed holes. Pauses are added for you only in Bambu Studio projects.',
@@ -167,7 +167,7 @@ export default {
   'size.defects': 'The surface of this model has gaps. Check the preview in your slicer carefully.',
 
   'tip.magnet':
-    'The nozzle can lift the magnet out, and heat can weaken it. Glue it down and check its polarity, or use an open pocket.',
+    'An open pocket is safer: glue the magnet in after printing. In a closed one it can jump onto the metal parts of the print head. Check its polarity, glue it down and let the glue set before you resume. Heat can weaken it.',
   'tip.open': 'Goes in after printing, so the printer does not pause. Hold it with a drop of glue.',
   'tip.nut': 'Without a screw hole nothing can reach the nut, unless the model already has one.',
 
