@@ -142,7 +142,7 @@ function renderSizes({ selected, entries, material }) {
 }
 
 function tipFor({ kind, mode, boreDirection }) {
-  if (mode !== 'closed') return 'tip.open';
+  if (mode !== 'closed') return kind === 'magnet' ? 'tip.magnetOpen' : 'tip.open';
   if (kind === 'magnet') return 'tip.magnet';
   if (kind === 'nut' && boreDirection === 'none') return 'tip.nut';
   return null;
@@ -167,6 +167,8 @@ function renderSteps({ project, entries, grid, hasProblems }) {
     if (steps.length) steps.unshift(t('steps.layers', sizes));
     steps.push(t('steps.supports'), t('steps.preview'));
   }
+  if (entries.some(({ insert, pocket }) => insert.kind === 'magnet' && pocket.pauseLayer))
+    steps.push(t('steps.magnet'));
   byId('steps').hidden = hasProblems || !entries.length || !steps.length;
   byId('steps-title').textContent = t(isStl ? 'steps.slicer' : 'steps.printing');
   byId('step-list').replaceChildren(...steps.map((textContent) => element('li', { textContent })));

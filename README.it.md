@@ -87,8 +87,8 @@ Poi apri http://localhost:4177. I progetti aperti in Bambu Studio vengono salvat
 - **L'inserto non deve sporgere** dall'incavo durante la pausa, altrimenti l'ugello lo urta. Prima misuralo, adesivo compreso.
 - **Fissalo.** Nelle stampanti con il piatto mobile un inserto libero può spostarsi: usa il suo adesivo o una goccia di colla.
 - **I tag NFC** si leggono meglio attraverso 1 o 2 mm di plastica. Evita i filamenti con metallo o carbonio, e prova il tag con il telefono prima di riprendere.
-- **I magneti** possono attaccarsi alle parti metalliche della testina e perdere forza con il calore, e quelli forti possono rovinare un piatto magnetico. Un incavo aperto evita tutti e tre i problemi.
-- **Gioco.** I tag NFC sono stati provati su stampe reali. I valori per magneti e dadi sono un punto di partenza: adattali alla tua stampante in *Gioco e foro per la vite*.
+- **I magneti** possono attaccarsi alle parti metalliche della testina, e il calore può indebolirli. Un incavo aperto evita entrambi i problemi. In uno chiuso tienili in basso, dove il piatto aiuta a trattenerli, incollali e resta lì finché due layer non li coprono. Quelli forti possono rovinare un piatto magnetico. Sono pericolosi se ingoiati: tienili lontano dai bambini.
+- **Gioco.** I tag NFC sono stati provati su stampe reali. Per i magneti seguono la [guida di MakerWorld](https://forum.bambulab.com/t/perfect-flush-magnet-fit/205491), per i dadi sono un punto di partenza. Misura l'inserto, perché le dimensioni reali variano, e regola i valori in *Gioco e foro per la vite*.
 
 <details>
 <summary><b>Scorciatoie da tastiera</b></summary>

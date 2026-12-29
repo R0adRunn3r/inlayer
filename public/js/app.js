@@ -3,7 +3,7 @@ import { UserError } from './core/errors.js';
 import { buildMaterial } from './core/material.js';
 import { findSpot, nearestSpot } from './core/placement.js';
 import { highestFloor, pocketNeeds, RECOMMENDED, resolvePocket, reviewInsert } from './core/pocket.js';
-import { createInsert } from './core/presets.js';
+import { changeMode, createInsert } from './core/presets.js';
 import { layerGrid, plateOrigin, readProject, restrictions } from './core/project.js';
 import { carveStl, readStl, turnModel } from './core/stl.js';
 import { chooseLanguage, detectLanguage, formatLength, formatNumber, language, t } from './i18n/index.js';
@@ -61,7 +61,7 @@ const allowedModes = () => POCKET_TYPES.filter((mode) => !state.limits.some(({ r
 
 function useAllowedMode(insert) {
   const allowed = allowedModes();
-  if (allowed.length && !allowed.includes(insert.mode)) [insert.mode] = allowed;
+  if (allowed.length && !allowed.includes(insert.mode)) Object.assign(insert, changeMode(insert, allowed[0]));
 }
 
 function moveTo(insert, x, y) {
@@ -484,7 +484,7 @@ function listen() {
   onClick('fix', fixPosition);
   onChange('preset', (id) => changeInsert(createInsert(id, { rot: currentInsert().rot })));
   onChange('shape', (shape) => changeInsert({ shape }));
-  onChange('mode', (mode) => changeInsert({ mode }));
+  onChange('mode', (mode) => changeInsert(changeMode(currentInsert(), mode)));
   onChange('bore-direction', (boreDirection) => changeInsert({ boreDirection }));
   for (const id of Object.keys(FIELDS)) {
     byId(id).addEventListener('input', () => onFieldInput(id));

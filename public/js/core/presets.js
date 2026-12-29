@@ -8,6 +8,8 @@ export const PRESETS = [
   { id: 'nfc-25', kind: 'nfc', shape: 'circle', w: 25, h: 0.92 },
   { id: 'nfc-30', kind: 'nfc', shape: 'circle', w: 30, h: 0.92 },
   { id: 'nfc-card', kind: 'nfc', shape: 'rect', w: 85.6, d: 54, h: 0.8 },
+  disc(3, 2),
+  disc(4, 2),
   disc(5, 2),
   disc(6, 2),
   disc(6, 3),
@@ -28,13 +30,31 @@ export const PRESETS = [
   { id: 'custom', kind: 'custom', shape: 'rect', w: 20, d: 10, h: 3 },
 ];
 
-const CLEARANCE = { nfc: 0.25, coin: 0.25, custom: 0.2, magnet: 0.15, nut: 0.15 };
+const SIDE_GAP = { nfc: 0.25, coin: 0.25, custom: 0.2, nut: 0.15 };
+
+/**
+ * Magnets follow MakerWorld's guide: https://forum.bambulab.com/t/perfect-flush-magnet-fit/205491
+ * The gap above is larger where a ceiling is printed over it, because it sags.
+ */
+function defaultGaps({ kind, mode }) {
+  if (kind !== 'magnet') return { sideGap: SIDE_GAP[kind], topGap: 0.2 };
+  return { sideGap: mode === 'closed' ? 0.15 : 0.1, topGap: mode === 'top' ? 0.2 : 0.4 };
+}
+
+/** What changes with the pocket type. Gaps edited by hand stay as they are. */
+export function changeMode(insert, mode) {
+  const before = defaultGaps(insert);
+  const after = defaultGaps({ ...insert, mode });
+  const pick = (gap) => (insert[gap] === before[gap] ? after[gap] : insert[gap]);
+  return { mode, sideGap: pick('sideGap'), topGap: pick('topGap') };
+}
 
 export const findPreset = (id) => PRESETS.find((preset) => preset.id === id);
 
 /** `mode` is the pocket type: 'closed' (sealed inside, needs a pause), 'bottom' or 'top' (open on that side). */
 export function createInsert(presetId, overrides = {}) {
   const { kind, shape, w, d = w, h, bore = 3.4 } = findPreset(presetId);
+  const mode = overrides.mode ?? (kind === 'magnet' ? 'bottom' : 'closed');
   return {
     preset: presetId,
     kind,
@@ -43,11 +63,10 @@ export function createInsert(presetId, overrides = {}) {
     d,
     h,
     rot: 0,
-    sideGap: CLEARANCE[kind],
-    topGap: 0.2,
+    ...defaultGaps({ kind, mode }),
     bore,
     boreDirection: kind === 'nut' ? 'down' : 'none',
-    mode: kind === 'magnet' ? 'bottom' : 'closed',
+    mode,
     ...overrides,
   };
 }

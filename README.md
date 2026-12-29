@@ -87,8 +87,8 @@ Then open http://localhost:4177. Projects opened in Bambu Studio are saved in th
 - **The insert must not stick out** of its pocket during the pause, or the nozzle will hit it. Measure it first, adhesive included.
 - **Fix it in place.** On printers with a moving bed a loose insert can shift: use its adhesive or a drop of glue.
 - **NFC tags** read best through 1 or 2 mm of plastic. Avoid filaments with metal or carbon, and try the tag with your phone before resuming.
-- **Magnets** can jump onto the metal parts of the print head and lose strength with heat, and strong ones can damage a magnetic bed. An open pocket avoids all three.
-- **Fit.** NFC tags have been tested on real prints. The gaps for magnets and nuts are a starting point: adjust them to your printer under *Clearance and screw hole*.
+- **Magnets** can jump onto the metal parts of the print head, and heat can weaken them. An open pocket avoids both. In a closed one, keep them low, where the plate helps hold them, glue them down and stay until two layers cover them. Strong ones can damage a magnetic bed. They are dangerous if swallowed: keep them away from children.
+- **Fit.** NFC tags have been tested on real prints. The gaps for magnets follow [MakerWorld's guide](https://forum.bambulab.com/t/perfect-flush-magnet-fit/205491), those for nuts are a starting point. Measure your insert, because real sizes vary, and adjust the gaps under *Clearance and screw hole*.
 
 <details>
 <summary><b>Keyboard shortcuts</b></summary>

@@ -33,7 +33,7 @@ export default {
     'Con un tag da 25 mm, 1 o 2 mm sono una scelta sicura, e molti telefoni arrivano oltre. I filamenti con metallo o carbonio possono bloccare il segnale. I portachiavi qui sopra servono proprio a scoprire che cosa riesce a fare il tuo telefono.',
   'faq.magnets': 'Posso mettere dei magneti dentro una stampa?',
   'faq.magnetsAnswer':
-    'Sì. Il modo più sicuro è un incavo aperto: incolli il magnete a stampa finita. In un incavo chiuso si inserisce durante la pausa, e può attaccarsi alle parti metalliche della testina. Controlla la polarità, incollalo e aspetta che la colla faccia presa prima di riprendere.',
+    'Sì. Il modo più sicuro è un incavo aperto: incolli il magnete a stampa finita. In un incavo chiuso si inserisce durante la pausa, e può attaccarsi alle parti metalliche della testina. Controlla la polarità, incollalo, aspetta che la colla faccia presa e resta lì finché due layer non lo coprono. I magneti sono pericolosi se ingoiati: tienili lontano dai bambini.',
   'faq.slicers': 'Funziona con OrcaSlicer, PrusaSlicer o Cura?',
   'faq.slicersAnswer':
     'Sì, con i file STL. Inlayer crea l’incavo e ti dice la quota, e tu aggiungi la pausa nel tuo slicer. Controlla in anteprima che l’incavo sia vuoto, perché uno slicer può riempire i vuoti chiusi. Le pause vengono inserite in automatico solo nei progetti di Bambu Studio.',
@@ -170,12 +170,16 @@ export default {
   'size.defects': 'La superficie di questo modello ha dei buchi. Controlla bene l’anteprima nel tuo slicer.',
 
   'tip.magnet':
-    'Meglio un incavo aperto: incolli il magnete a stampa finita. In uno chiuso può attaccarsi alle parti metalliche della testina. Controlla la polarità, incollalo e aspetta che la colla faccia presa prima di riprendere. Il calore può indebolirlo.',
+    'Meglio un incavo aperto: incolli il magnete a stampa finita. In uno chiuso può attaccarsi alle parti metalliche della testina. Tienilo in basso, dove il piatto aiuta a trattenerlo. Prima misuralo e controlla la polarità. Il calore può indebolirlo.',
+  'tip.magnetOpen':
+    'Si inserisce a stampa finita, quindi la stampante non si ferma. Prima misura il tuo magnete, perché le dimensioni reali variano, e fissalo con una goccia di colla.',
   'tip.open': 'Si inserisce a stampa finita, quindi la stampante non si ferma. Fissalo con una goccia di colla.',
   'tip.nut': 'Senza foro la vite non può raggiungere il dado, a meno che il modello non ne abbia già uno.',
 
   'steps.printing': 'Durante la stampa',
   'steps.pause': 'La stampante si ferma al layer {layer}. Inserisci: {names}.',
+  'steps.magnet':
+    'Incolla il magnete, aspetta che la colla faccia presa e riprendi. Resta lì finché due layer non lo coprono.',
   'steps.slicer': 'Nel tuo slicer',
   'steps.layers': 'Imposta layer da {layer}, con il primo layer da {firstLayer}.',
   'steps.pauseAt': 'Metti la pausa a {height}, dopo il layer {before} e prima del layer {layer}. Inserisci: {names}.',

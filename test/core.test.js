@@ -5,7 +5,7 @@ import { invert, multiply, transformPoint } from '../public/js/core/matrix.js';
 import { measure } from '../public/js/core/measure.js';
 import { nearestSpot } from '../public/js/core/placement.js';
 import { pocketNeeds, resolvePocket } from '../public/js/core/pocket.js';
-import { PRESETS } from '../public/js/core/presets.js';
+import { changeMode, createInsert, PRESETS } from '../public/js/core/presets.js';
 import { layerGrid, readProject, restrictions } from '../public/js/core/project.js';
 import { footprint, prism } from '../public/js/core/shapes.js';
 import { readStl, turnModel } from '../public/js/core/stl.js';
@@ -259,6 +259,20 @@ test('explains why an STL cannot be read or cut', () => {
   const uneven = binaryStl([...base, ...box(20, 0, 5, 40, 35, 6)]);
   assert.throws(() => carve(uneven, { ...centre, w: 10, h: 2, mode: 'top' }), { key: 'error.stlUneven' });
   assert.ok(carve(binaryStl([...base, ...box(10, 10, 4, 30, 30, 9)]), {}).bytes);
+});
+
+test('magnet gaps follow the pocket type, unless edited', () => {
+  const magnet = createInsert('magnet-6x2');
+  assert.deepEqual([magnet.mode, magnet.sideGap, magnet.topGap], ['bottom', 0.1, 0.4]);
+  assert.deepEqual(changeMode(magnet, 'closed'), { mode: 'closed', sideGap: 0.15, topGap: 0.4 });
+  assert.deepEqual(changeMode(createInsert('magnet-6x2', { mode: 'closed' }), 'top'), {
+    mode: 'top',
+    sideGap: 0.1,
+    topGap: 0.2,
+  });
+  assert.deepEqual(changeMode({ ...magnet, sideGap: 0.3 }, 'closed'), { mode: 'closed', sideGap: 0.3, topGap: 0.4 });
+  const tag = createInsert('nfc-25');
+  assert.deepEqual(changeMode(tag, 'top'), { mode: 'top', sideGap: tag.sideGap, topGap: tag.topGap });
 });
 
 test('preset ids are unique', () => {

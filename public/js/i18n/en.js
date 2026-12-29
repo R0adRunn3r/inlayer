@@ -31,7 +31,7 @@ export default {
     'With a 25 mm tag, 1 or 2 mm is a safe choice, and many phones manage more. Filaments with metal or carbon can block the signal. The keychains above are made to find out what your phone can do.',
   'faq.magnets': 'Can I put magnets inside a print?',
   'faq.magnetsAnswer':
-    'Yes. The safest way is an open pocket: glue the magnet in after printing. In a closed pocket it goes in during the pause, and it can jump onto the metal parts of the print head. Check its polarity, glue it down and let the glue set before you resume.',
+    'Yes. The safest way is an open pocket: glue the magnet in after printing. In a closed pocket it goes in during the pause, and it can jump onto the metal parts of the print head. Check its polarity, glue it down, let the glue set, and stay until two layers cover it. Magnets are dangerous if swallowed: keep them away from children.',
   'faq.slicers': 'Does it work with OrcaSlicer, PrusaSlicer or Cura?',
   'faq.slicersAnswer':
     'Yes, with STL files. Inlayer cuts the pocket and tells you the height, and you add the pause in your slicer. Check in the preview that the pocket is empty, because a slicer may fill closed holes. Pauses are added for you only in Bambu Studio projects.',
@@ -167,12 +167,15 @@ export default {
   'size.defects': 'The surface of this model has gaps. Check the preview in your slicer carefully.',
 
   'tip.magnet':
-    'An open pocket is safer: glue the magnet in after printing. In a closed one it can jump onto the metal parts of the print head. Check its polarity, glue it down and let the glue set before you resume. Heat can weaken it.',
+    'An open pocket is safer: glue the magnet in after printing. In a closed one it can jump onto the metal parts of the print head. Keep it low, where the plate helps hold it. Measure it and check its polarity first. Heat can weaken it.',
+  'tip.magnetOpen':
+    'Goes in after printing, so the printer does not pause. Measure your magnet first, because real sizes vary, and hold it with a drop of glue.',
   'tip.open': 'Goes in after printing, so the printer does not pause. Hold it with a drop of glue.',
   'tip.nut': 'Without a screw hole nothing can reach the nut, unless the model already has one.',
 
   'steps.printing': 'While printing',
   'steps.pause': 'The printer pauses at layer {layer}. Put in: {names}.',
+  'steps.magnet': 'Glue the magnet down, let the glue set, then resume. Stay until two layers cover it.',
   'steps.slicer': 'In your slicer',
   'steps.layers': 'Set {layer} layers, with a first layer of {firstLayer}.',
   'steps.pauseAt': 'Pause at {height}, after layer {before} and before layer {layer}. Put in: {names}.',
