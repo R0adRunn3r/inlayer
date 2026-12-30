@@ -117,35 +117,51 @@ function highestId({ modelXml: model, objectsXml }) {
   return Math.max(0, ...ids.map(([, id]) => Number(id)));
 }
 
-/**
- * Adds pockets and pauses to a Bambu Studio project. `entries` is a list of { insert, pocket, name }.
- * Existing meshes are never rewritten, so painted colours and supports are kept.
- */
-export function embedInserts(project, instance, entries) {
+/** The parts to add to one object, and the plates and heights where its pauses go. */
+function prepareObject(project, { instance, entries }) {
+  const copies = project.instances.filter(({ objectId }) => objectId === instance.objectId);
+  const printed = copies.filter((copy) => copy === instance || copy.plate !== null);
   const modes = entries.map(({ insert }) => insert.mode);
-  const blocked = restrictions(project, instance).find(({ rules }) => rules.some((mode) => modes.includes(mode)));
+  const blocked = printed
+    .flatMap((copy) => restrictions(project, copy))
+    .find(({ rules }) => rules.some((mode) => modes.includes(mode)));
   if (blocked) throw new UserError(blocked.key);
 
   const grid = layerGrid(project, instance);
-  const copies = project.instances.filter(({ objectId }) => objectId === instance.objectId);
-  const firstId = highestId(project) + 1;
-  const parts = entries
-    .flatMap((entry) => pocketParts(entry, instance, grid))
-    .map((part, i) => ({ id: firstId + i, ...part }));
+  const parts = entries.flatMap((entry) => pocketParts(entry, instance, grid));
   for (const { transform } of parts) checkCopies(copies, transform);
+  const plates = [...new Set(copies.map(({ plate }) => plate))].filter((plate) => plate !== null);
+  return { objectId: instance.objectId, grid, parts, plates, pauses: pauseLayers(entries) };
+}
+
+/**
+ * Adds pockets and pauses to a Bambu Studio project. `groups` has the inserts of each object, as
+ * { instance, entries: [{ insert, pocket, name }] }. An object gets the same pockets in all its copies.
+ * Existing meshes are never rewritten, so painted colours and supports are kept.
+ */
+export function embedInserts(project, groups) {
+  const objects = groups.map((group) => prepareObject(project, group));
+  let id = highestId(project);
+  for (const { parts } of objects) for (const part of parts) part.id = ++id;
 
   const files = { ...project.files };
   let suffix = 1;
   while (files[`3D/Objects/insert_${suffix}.model`]) suffix++;
   const path = `3D/Objects/insert_${suffix}.model`;
-  files[path] = strToU8(modelXml(parts));
+  files[path] = strToU8(modelXml(objects.flatMap(({ parts }) => parts)));
 
-  const components = parts.map(
-    ({ id, transform }) =>
-      `    <component p:path="/${path}" objectid="${id}" p:UUID="${uuid()}" transform="${numbers(transform)}"/>\n`,
-  );
-  files[FILES.model] = strToU8(
-    appendToObject(project.modelXml, instance.objectId, '</components>', components.join('')),
+  let { modelXml: model, objectsXml } = project;
+  for (const { objectId, parts } of objects) {
+    const components = parts.map(
+      ({ id: partId, transform }) =>
+        `    <component p:path="/${path}" objectid="${partId}" p:UUID="${uuid()}" transform="${numbers(transform)}"/>\n`,
+    );
+    model = appendToObject(model, objectId, '</components>', components.join(''));
+    objectsXml = appendToObject(objectsXml, objectId, '</object>', parts.map(partXml).join(''));
+  }
+  files[FILES.model] = strToU8(model);
+  files[FILES.objects] = strToU8(
+    objectsXml.replace(/(<metadata key="(?:gcode_file|pick_file|top_file)" value=")[^"]*"/g, '$1"'),
   );
 
   const relations = files[FILES.relations] ? strFromU8(files[FILES.relations]) : EMPTY_RELATIONS;
@@ -154,25 +170,19 @@ export function embedInserts(project, instance, entries) {
 
   // G-code from an earlier slice would print the model without pockets.
   for (const name of Object.keys(files)) if (SLICED_FILES.test(name)) delete files[name];
-  files[FILES.objects] = strToU8(
-    appendToObject(project.objectsXml, instance.objectId, '</object>', parts.map(partXml).join('')).replace(
-      /(<metadata key="(?:gcode_file|pick_file|top_file)" value=")[^"]*"/g,
-      '$1"',
-    ),
-  );
 
-  const pauses = pauseLayers(entries);
-  const plates = [...new Set(copies.map(({ plate }) => plate))].filter((plate) => plate !== null);
   let layerGcode = files[FILES.layerGcode] && strFromU8(files[FILES.layerGcode]);
-  for (const plate of plates) {
-    for (const layer of pauses) {
-      layerGcode = addPause(layerGcode, {
-        plate,
-        layer,
-        z: grid.top(layer),
-        gcode: project.settings.pauseGcode,
-        colours: project.settings.colours.length,
-      });
+  for (const { grid, plates, pauses } of objects) {
+    for (const plate of plates) {
+      for (const layer of pauses) {
+        layerGcode = addPause(layerGcode, {
+          plate,
+          layer,
+          z: grid.top(layer),
+          gcode: project.settings.pauseGcode,
+          colours: project.settings.colours.length,
+        });
+      }
     }
   }
   if (layerGcode) files[FILES.layerGcode] = strToU8(layerGcode);
@@ -181,5 +191,6 @@ export function embedInserts(project, instance, entries) {
     name,
     [data, { level: /\.(png|jpg)$/i.test(name) ? 0 : 6 }],
   ]);
+  const pauses = [...new Set(objects.flatMap((object) => object.pauses))].sort((a, b) => a - b);
   return { bytes: zipSync(Object.fromEntries(zipped)), pauses };
 }

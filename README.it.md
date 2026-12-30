@@ -44,6 +44,7 @@ Funziona tutto nel browser. Non serve un account e non si carica nulla: i modell
 - **Misure pronte** per tag e tessere NFC, magneti tondi e rettangolari, dadi da M3 a M8 e monete in euro. Cerchi, rettangoli ed esagoni possono avere qualsiasi misura.
 - **Gli incavi chiusi** sigillano l'inserto nella stampa, con una pausa per metterlo dentro. **Quelli aperti**, sotto o sopra, si riempiono a stampa finita e non richiedono pause.
 - **Gli incavi già presenti nel modello** vengono trovati quando lo apri. Inlayer li misura, suggerisce l'inserto e aggiunge solo la pausa.
+- **Progetti con più piatti.** Cambi piatto dalla sua miniatura, o aggiungi tutte le pause con un clic. Gli inserti restano dove li hai messi, e un solo file contiene tutto il progetto.
 - **Più inserti nello stesso modello.** Quelli che finiscono alla stessa quota condividono una sola pausa.
 - **Fori per le viti** nei dadi: verso il basso, verso l'alto o passanti.
 

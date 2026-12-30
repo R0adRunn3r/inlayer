@@ -44,6 +44,7 @@ Everything runs in the browser. There is no account and no upload: your models s
 - **Ready-made sizes** for NFC tags and cards, disc and block magnets, M3 to M8 nuts and euro coins. Circles, rectangles and hexagons can be any size.
 - **Closed pockets** seal the insert in the print, with a pause to put it in. **Open pockets**, at the bottom or at the top, are filled after printing and need no pause.
 - **Pockets already in the model** are found when you open it. Inlayer measures them, suggests the insert and adds only the pause.
+- **Projects with several plates.** Switch plate from its thumbnail, or add every pause with one click. Inserts stay where you put them, and one file holds the whole project.
 - **Several inserts in one model.** Those that end at the same height share one pause.
 - **Screw holes** for nuts: downwards, upwards or all the way through.
 

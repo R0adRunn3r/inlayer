@@ -7,6 +7,8 @@ import { footprint } from '../core/shapes.js';
 import { COLOURS } from './labels.js';
 
 const CLICK_TOLERANCE = 4;
+/** Pockets can be tiny on a full plate, so a click this close in pixels is enough. */
+const POCKET_REACH = 16;
 const BED_COLOUR = 0xa98a55;
 const CUT_COLOUR = '#3d5a80';
 const OUTLINE_COLOUR = 0xffe3cf;
@@ -30,7 +32,7 @@ function modelColour(hex) {
 /**
  * 3D view of a plate and its inserts.
  * Reports what the user does through onPlace({ x, y, z, side, instance }), onSelect(insert), onMove({ x, y, z })
- * and onFound(), for a click on a pocket found in the model.
+ * and onFound(item), for a click on a pocket found in the model.
  */
 export class Viewer {
   enabled = false;
@@ -48,6 +50,7 @@ export class Viewer {
   #models = new THREE.Group();
   #inserts = new THREE.Group();
   #found = new THREE.Group();
+  #echoes = new THREE.Group();
   #visuals = new Map();
   #selected = null;
   #isMovable = false;
@@ -76,7 +79,7 @@ export class Viewer {
     const sun = new THREE.DirectionalLight(0xffffff, 1.8);
     sun.position.set(-60, -120, 160);
     this.#scene.add(new THREE.HemisphereLight(0xffffff, 0x8b9694, 2.2), sun);
-    this.#scene.add(this.#bed, this.#models, this.#inserts, this.#found);
+    this.#scene.add(this.#bed, this.#models, this.#inserts, this.#found, this.#echoes);
     this.#setUpGizmo();
     this.#listen();
 
@@ -107,7 +110,8 @@ export class Viewer {
     this.setOpacity(this.#opacity);
   }
 
-  updateInserts(entries, selected) {
+  /** `echoes` repeats inserts on the other copies of their object, as { insert, x, y, turn }. */
+  updateInserts(entries, selected, echoes = []) {
     for (const [insert, { group }] of this.#visuals) {
       if (entries.some((entry) => entry.insert === insert)) continue;
       this.#inserts.remove(group);
@@ -119,6 +123,14 @@ export class Viewer {
       visual.group.position.set(pocket.x, pocket.y, pocket.z0 + insert.h / 2);
       visual.ghost.opacity = entry === selected ? 0.82 : 0.5;
       for (const material of [visual.ghost, visual.solid]) material.color.set(COLOURS[level] ?? COLOURS[insert.kind]);
+    }
+    this.#echoes.clear();
+    for (const { insert, x, y, turn } of echoes) {
+      const { group } = this.#visuals.get(insert);
+      const echo = group.clone();
+      echo.position.set(x, y, group.position.z);
+      echo.rotation.z = THREE.MathUtils.degToRad(turn);
+      this.#echoes.add(echo);
     }
     this.#selected = selected?.insert ?? null;
     this.#isMovable = Boolean(selected && !selected.insert.cavity);
@@ -132,13 +144,15 @@ export class Viewer {
   }
 
   /** Highlights the pockets found in the model, through its walls. */
-  showCavities(cavities) {
+  showCavities(found) {
+    for (const { geometry, children } of this.#found.children)
+      for (const g of [geometry, children[0].geometry]) g.dispose();
     this.#found.clear();
-    for (const { cavity, z } of cavities) {
-      const { points } = footprint(cavity);
+    for (const item of found) {
+      const { points } = footprint(item.shape);
       const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
       const body = new THREE.Mesh(
-        new THREE.ExtrudeGeometry(shape, { depth: cavity.height, bevelEnabled: false }),
+        new THREE.ExtrudeGeometry(shape, { depth: item.shape.height, bevelEnabled: false }),
         new THREE.MeshBasicMaterial({ color: COLOURS.found, transparent: true, opacity: 0.6, depthTest: false }),
       );
       const edges = new THREE.LineSegments(
@@ -148,7 +162,8 @@ export class Viewer {
       edges.renderOrder = 6;
       body.renderOrder = 5;
       body.add(edges);
-      body.position.set(cavity.x, cavity.y, z);
+      body.position.set(item.shape.x, item.shape.y, item.z);
+      body.userData = { item };
       this.#found.add(body);
     }
     this.#invalidate();
@@ -164,9 +179,10 @@ export class Viewer {
     this.#invalidate();
   }
 
-  look(viewpoint, bounds) {
-    const min = new THREE.Vector3(...bounds.slice(0, 3));
-    const max = new THREE.Vector3(...bounds.slice(3));
+  /** Frames the whole plate. */
+  look(viewpoint) {
+    this.#models.updateMatrixWorld(true);
+    const { min, max } = new THREE.Box3().setFromObject(this.#models);
     const centre = min.clone().add(max).divideScalar(2);
     const radius = min.distanceTo(max) / 2;
     const halfAngle = THREE.MathUtils.degToRad(this.#camera.fov / 2);
@@ -339,8 +355,21 @@ export class Viewer {
     return this.#isMovable && Boolean(this.#pick(event, [this.#visuals.get(this.#selected).grip]));
   }
 
-  #isOnFound(event) {
-    return Boolean(this.#pick(event, this.#found.children));
+  /** The pocket under the pointer, or the nearest one within reach. */
+  #foundAt(event) {
+    const hit = this.#pick(event, this.#found.children)?.object;
+    if (hit) return hit.userData.item;
+    const { left, top, width, height } = this.#canvas.getBoundingClientRect();
+    let best = { distance: POCKET_REACH };
+    for (const { position, userData } of this.#found.children) {
+      const { x, y } = position.clone().project(this.#camera);
+      const distance = Math.hypot(
+        left + ((x + 1) / 2) * width - event.clientX,
+        top + ((1 - y) / 2) * height - event.clientY,
+      );
+      if (distance < best.distance) best = { distance, item: userData.item };
+    }
+    return best.item;
   }
 
   #onPointerDown(event) {
@@ -372,7 +401,7 @@ export class Viewer {
     } else if (!this.#pressed && !this.#gizmo.dragging) {
       this.#container.classList.toggle(
         'on-insert',
-        this.#isOnArrow(event) || this.#isOnGrip(event) || this.#isOnFound(event),
+        this.#isOnArrow(event) || this.#isOnGrip(event) || Boolean(this.#foundAt(event)),
       );
     }
   }
@@ -389,8 +418,9 @@ export class Viewer {
       return;
     }
     if (this.#isOnGrip(event)) return;
-    if (this.#isOnFound(event)) {
-      this.#callbacks.onFound();
+    const found = this.#foundAt(event);
+    if (found) {
+      this.#callbacks.onFound(found);
       return;
     }
     const hit = this.#pick(

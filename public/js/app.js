@@ -1,35 +1,30 @@
-import { fillCavity, findCavities } from './core/cavities.js';
+import { fillCavity } from './core/cavities.js';
 import { embedInserts } from './core/embed.js';
 import { UserError } from './core/errors.js';
-import { buildMaterial } from './core/material.js';
 import { findSpot, nearestSpot } from './core/placement.js';
-import { highestFloor, pocketNeeds, RECOMMENDED, resolvePocket, reviewInsert } from './core/pocket.js';
+import { pocketNeeds, RECOMMENDED } from './core/pocket.js';
 import { changeMode, createInsert } from './core/presets.js';
-import { layerGrid, pauseHeights, plateOrigin, readProject, restrictions } from './core/project.js';
+import { readProject } from './core/project.js';
 import { carveStl, readStl, turnModel } from './core/stl.js';
+import { toCopy, Workspace } from './core/workspace.js';
 import { chooseLanguage, detectLanguage, formatLength, formatNumber, language, t } from './i18n/index.js';
 import { byId, saveFile } from './ui/dom.js';
 import { exampleCard, exampleFileName, exampleInserts } from './ui/examples.js';
-import { insertName } from './ui/labels.js';
-import { FIELDS, isProjectField, renderPanel, showField, showOutcome } from './ui/panel.js';
+import { insertName, plateName } from './ui/labels.js';
+import { FIELDS, isProjectField, renderOverview, renderPanel, showField, showOutcome } from './ui/panel.js';
 
-const POCKET_TYPES = ['closed', 'bottom', 'top'];
 const MAX_AUTO_MOVE = 6;
-const LOWEST_FLOOR = 2;
 
-/** `selected` is null while the next insert, `draft`, is waiting for a place. */
+/** `scene` is the object being edited. `selected` is null while the next insert, `draft`, is waiting for a place. */
 const state = {
-  project: null,
+  workspace: null,
   fileName: '',
-  instance: null,
-  grid: null,
-  material: null,
-  limits: [],
-  cavities: [],
-  entries: [],
+  plate: null,
+  scene: null,
   selected: null,
   draft: createInsert('nfc-25'),
   message: null,
+  isReading: false,
   savedFile: null,
   hasBambu: false,
 };
@@ -44,12 +39,12 @@ async function loadViewer() {
   try {
     viewer = new Viewer(byId('view'), byId('scene'), {
       onPlace: placeAt,
-      onSelect: select,
-      onFound: useCavities,
+      onSelect: (insert) => select(state.workspace.entries.find((entry) => entry.insert === insert)),
+      onFound: ({ scene, cavity }) => usePockets([{ scene, cavities: [cavity] }]),
       onMove({ x, y, z }) {
         const { insert } = state.selected;
         moveTo(insert, x, y);
-        if (insert.mode === 'closed') insert.floorLayer = state.grid.index(z - insert.h / 2);
+        if (insert.mode === 'closed') insert.floorLayer = state.scene.grid.index(z - insert.h / 2);
         update();
       },
     });
@@ -59,82 +54,117 @@ async function loadViewer() {
 }
 
 const currentInsert = () => state.selected?.insert ?? state.draft;
-const otherPockets = () => state.entries.filter((entry) => entry !== state.selected).map(({ pocket }) => pocket);
-const allowedModes = () => POCKET_TYPES.filter((mode) => !state.limits.some(({ rules }) => rules.includes(mode)));
+const ownEntries = () => state.workspace.entriesOf(state.scene);
+const otherPockets = () =>
+  ownEntries()
+    .filter((entry) => entry !== state.selected)
+    .map(({ pocket }) => pocket);
 
 function useAllowedMode(insert) {
-  const allowed = allowedModes();
-  if (allowed.length && !allowed.includes(insert.mode)) Object.assign(insert, changeMode(insert, allowed[0]));
+  const { allowedModes } = state.scene;
+  if (allowedModes.length && !allowedModes.includes(insert.mode)) {
+    Object.assign(insert, changeMode(insert, allowedModes[0]));
+  }
 }
 
 function moveTo(insert, x, y) {
-  const { bounds } = state.material;
+  const { bounds } = state.scene.material;
   insert.x = Math.min(bounds[3], Math.max(bounds[0], x));
   insert.y = Math.min(bounds[4], Math.max(bounds[1], y));
 }
 
 function update(message = null) {
-  const { entries, grid, material } = state;
   state.message = message;
   state.savedFile = null;
   showOutcome('');
-  for (const entry of entries) {
-    const { insert } = entry;
-    if (!insert.cavity) {
-      const highest = highestFloor(insert, grid, material);
-      insert.floorLayer = Math.min(highest, Math.max(LOWEST_FLOOR, insert.floorLayer ?? LOWEST_FLOOR));
-    }
-    entry.pocket = resolvePocket(insert, grid, material);
-  }
-  for (const entry of entries) Object.assign(entry, reviewInsert(entry, entries, material, grid));
-  viewer.updateInserts(entries, state.selected);
-  viewer.showCavities(waitingCavities().map((cavity) => ({ cavity, z: grid.top(cavity.floorLayer) })));
+  state.workspace.review(state.scene);
+  drawInserts();
   render();
 }
 
-function hintKey() {
-  if (state.selected) return state.selected.insert.cavity ? 'view.hintCavity' : 'view.hintMove';
-  if (state.entries.length) return 'view.hintNext';
-  return waitingCavities().length ? 'view.hintFound' : 'view.hintPlace';
+/** Inserts and pockets of the whole plate. The other copies of an object show its inserts too. */
+function drawInserts() {
+  const { workspace, plate, selected } = state;
+  const entries = [];
+  const echoes = [];
+  const found = [];
+  for (const { scene, copies } of workspace.objectsOn(plate)) {
+    if (!scene) continue;
+    const own = workspace.entriesOf(scene);
+    entries.push(...own);
+    for (const copy of copies) {
+      const place = toCopy(scene.instance, copy);
+      if (copy !== scene.instance) {
+        for (const { insert, pocket } of own) {
+          const { x, y, rot } = place({ ...pocket, rot: insert.rot });
+          echoes.push({ insert, x, y, turn: rot - insert.rot });
+        }
+      }
+      for (const cavity of workspace.waiting(scene)) {
+        const z = scene.grid.top(cavity.floorLayer);
+        found.push({ scene, cavity, z, shape: { ...cavity, ...place(cavity) } });
+      }
+    }
+  }
+  viewer.updateInserts(entries, selected, echoes);
+  viewer.showCavities(found);
 }
+
+function hintKey() {
+  const { workspace, plate, selected } = state;
+  if (selected) return selected.insert.cavity ? 'view.hintCavity' : 'view.hintMove';
+  if (ownEntries().length) return 'view.hintNext';
+  return workspace.summary(plate).waiting ? 'view.hintFound' : 'view.hintPlace';
+}
+
+const viewState = () => ({ ...state, insert: currentInsert(), own: ownEntries() });
 
 function render() {
   byId('hint').textContent = t(hintKey());
-  const view = { ...state, insert: currentInsert(), allowedModes: allowedModes(), waiting: waitingCavities() };
-  renderPanel(view, select);
+  renderPanel(viewState(), { onSelect: select, onPlate: openPlate });
 }
 
-/** Closed pockets the model already has. `isPaused` tells whether the project stops in time to fill them. */
-function readCavities() {
-  const { project, instance, material, grid } = state;
-  if (!allowedModes().includes('closed')) return [];
-  const pauses = pauseHeights(project, instance.plate);
-  const cavities = findCavities(material, grid).sort((a, b) => a.pauseLayer - b.pauseLayer);
-  return cavities.map((cavity) => {
-    const lid = grid.top(cavity.pauseLayer);
-    return { ...cavity, isPaused: pauses.some((z) => z < lid + 0.01 && z > lid - grid.layer - 0.01) };
-  });
+/** What reading another object can change, leaving alone the fields being edited. */
+function renderFindings() {
+  byId('hint').textContent = t(hintKey());
+  renderOverview(viewState(), { onPlate: openPlate });
 }
 
-const waitingCavities = () =>
-  state.cavities.filter((cavity) => !cavity.isPaused && !state.entries.some(({ insert }) => insert.cavity === cavity));
-
-function useCavities() {
-  const added = waitingCavities().map((cavity) => ({ insert: fillCavity(cavity) }));
-  state.entries.push(...added);
-  [state.selected] = added;
+function select(entry) {
+  if (entry.scene !== state.scene) openObject(copyOnPlate(entry.scene), { keepView: true });
+  state.selected = entry;
   update();
 }
 
-function select(insert) {
-  state.selected = state.entries.find((entry) => entry.insert === insert);
-  update();
+const copyOnPlate = ({ instance }) =>
+  instance.plate === state.plate
+    ? instance
+    : state.workspace.objectsOn(state.plate).find(({ objectId }) => objectId === instance.objectId).copies[0];
+
+/** Puts inserts in pockets of the model, given as { scene, cavities }. */
+function usePockets(pockets) {
+  const { workspace, plate } = state;
+  const added = pockets.flatMap(({ scene, cavities }) => workspace.fill(scene, cavities));
+  const isHere = ({ scene }) => workspace.objectsOn(plate).some((object) => object.scene === scene);
+  const entry = added.find(({ scene }) => scene === state.scene) ?? added.find(isHere);
+  if (entry) select(entry);
+  else update();
+  const filled = new Set(added.map(({ scene }) => scene));
+  const plates = workspace.plates.filter(({ id }) => workspace.objectsOn(id).some(({ scene }) => filled.has(scene)));
+  if (added.length > 1 && plates.length > 1) {
+    update({ level: 'ok', text: t('cavity.added', { plates: plates.length }) });
+  }
+}
+
+/** Waiting pockets of some plates, by object. */
+function waitingOn(plates) {
+  const { workspace } = state;
+  const scenes = new Set(plates.flatMap(({ id }) => workspace.objectsOn(id).map(({ scene }) => scene)));
+  return [...scenes].filter(Boolean).map((scene) => ({ scene, cavities: workspace.waiting(scene) }));
 }
 
 function addInsert(position) {
-  const entry = { insert: { ...state.draft, ...position } };
-  state.entries.push(entry);
-  state.selected = entry;
+  state.selected = state.workspace.add(state.scene, { ...state.draft, ...position });
 }
 
 function setPosition({ x, y, floorLayer }) {
@@ -144,7 +174,7 @@ function setPosition({ x, y, floorLayer }) {
 
 /** Floor layer that keeps the recommended plastic between the clicked face and the pocket. */
 function floorBelowClick(z, side, layers) {
-  const { layer, firstLayer } = state.grid;
+  const { layer, firstLayer } = state.scene.grid;
   const layerAt = (height) => (height - firstLayer) / layer + 1;
   if (side === 'top') return Math.floor(layerAt(z - RECOMMENDED.skin) + 0.01) - layers;
   if (side === 'bottom') return Math.ceil(layerAt(z + RECOMMENDED.skin) - 0.01);
@@ -152,12 +182,14 @@ function floorBelowClick(z, side, layers) {
 }
 
 function placeAt({ x, y, z, side, instance }) {
-  if (state.selected?.insert.cavity) return;
-  if (instance !== state.instance) {
-    openObject(instance, { keepView: true });
-    if (!viewer.enabled) return;
+  if (instance !== state.scene.instance) {
+    // While an insert is being edited, a click on another object only moves there.
+    const isEditing = state.selected !== null;
+    openObject(instance, { keepView: true, keepDraft: !isEditing });
+    if (isEditing || !viewer.enabled) return;
   }
-  const { grid, material } = state;
+  if (state.selected?.insert.cavity) return;
+  const { grid, material } = state.scene;
   const needs = pocketNeeds(currentInsert(), grid);
   setPosition({ x, y, floorLayer: floorBelowClick(z, side, needs.layers) });
   update();
@@ -172,14 +204,15 @@ function placeAt({ x, y, z, side, instance }) {
 }
 
 function placeAutomatically(from) {
-  const { grid, material } = state;
+  const { grid, material } = state.scene;
   const spot = findSpot(material, grid, pocketNeeds(currentInsert(), grid), { from, others: otherPockets() });
   if (spot) setPosition(spot);
   update(spot ? null : { text: t('position.noRoom'), level: 'bad' });
 }
 
 function fixPosition() {
-  const { grid, material, selected } = state;
+  const { selected } = state;
+  const { grid, material } = state.scene;
   const spot = nearestSpot(material, grid, pocketNeeds(selected.insert, grid), selected.insert, otherPockets());
   if (spot) {
     setPosition(spot);
@@ -202,12 +235,12 @@ function keepSettings({ x, y, floorLayer, ...settings }) {
 }
 
 function removeCurrent() {
-  const { entries, selected } = state;
+  const { workspace, selected } = state;
   if (selected) {
     keepSettings(selected.insert);
-    entries.splice(entries.indexOf(selected), 1);
+    workspace.remove(selected);
   }
-  state.selected = entries.at(-1) ?? null;
+  state.selected = ownEntries().at(-1) ?? null;
   update();
 }
 
@@ -217,26 +250,6 @@ function changeInsert(changes) {
   update();
 }
 
-function changeLayers(id, value) {
-  const { project, instance, entries, grid } = state;
-  project.settings[id] = value;
-  state.grid = layerGrid(project, instance);
-  state.cavities = readCavities();
-  const sameCavity = ({ x, y, floorLayer }) =>
-    state.cavities.find((cavity) => {
-      const climb = Math.abs(state.grid.top(cavity.floorLayer) - grid.top(floorLayer));
-      return Math.hypot(cavity.x - x, cavity.y - y) < 0.5 && climb <= grid.layer + state.grid.layer;
-    });
-  for (const { insert } of entries) {
-    if (insert.cavity) {
-      const cavity = sameCavity(insert.cavity);
-      Object.assign(insert, cavity ? fillCavity(cavity, insert.preset) : { cavity });
-    } else insert.floorLayer = state.grid.index(grid.top(insert.floorLayer));
-  }
-  state.entries = entries.filter(({ insert }) => insert.cavity !== undefined || !('cavity' in insert));
-  if (!state.entries.includes(state.selected)) state.selected = null;
-}
-
 function onFieldInput(id) {
   const text = byId(id).value.trim().replace(',', '.');
   const value = Number(text);
@@ -244,56 +257,59 @@ function onFieldInput(id) {
   const isValid = text !== '' && value >= min && value <= max;
   byId(id).setAttribute('aria-invalid', String(!isValid));
   if (!isValid) return;
-  if (isProjectField(id)) changeLayers(id, value);
-  else currentInsert()[id] = value;
+  if (isProjectField(id)) {
+    state.workspace.setLayers(state.scene, id, value);
+    if (!state.workspace.entries.includes(state.selected)) state.selected = null;
+  } else currentInsert()[id] = value;
   update();
 }
 
 function onFieldLeave(id) {
-  if (state.project) showField(id, isProjectField(id) ? state.project.settings[id] : currentInsert()[id]);
+  if (!state.workspace) return;
+  showField(id, isProjectField(id) ? state.workspace.project.settings[id] : currentInsert()[id]);
 }
 
-function openObject(instance, { keepView = false } = {}) {
-  const { project } = state;
-  const material = buildMaterial(project, instance);
-  const limits = restrictions(project, instance);
-  if (Math.abs(material.bounds[2]) > 0.05) limits.push({ key: 'limit.floating', rules: POCKET_TYPES });
-  Object.assign(state, { instance, material, limits, grid: layerGrid(project, instance), entries: [], selected: null });
-  state.cavities = readCavities();
+/** Moves to an object. Inserts already placed stay, and the last one of the object is selected. */
+function openObject(instance, { keepView = false, keepDraft = false } = {}) {
+  const { workspace } = state;
+  const isNewPlate = instance.plate !== state.plate;
+  if (isNewPlate) workspace.showPlate(instance.plate);
+  Object.assign(state, { plate: instance.plate, scene: workspace.open(instance) });
+  state.selected = keepDraft ? null : (ownEntries().at(-1) ?? null);
   useAllowedMode(state.draft);
-  viewer.enabled = allowedModes().length > 0;
+  viewer.enabled = state.scene.allowedModes.length > 0;
   byId('work').hidden = !viewer.enabled;
   byId('hint').hidden = !viewer.enabled;
-  renderPickers();
-  viewer.showPlate(project, instance);
+  viewer.showPlate(workspace.project, instance);
   update();
-  if (!keepView) viewer.look('iso', material.bounds);
+  if (!keepView) viewer.look('iso');
 }
 
-function renderPickers() {
-  const { project, instance, limits } = state;
-  const limit = limits.find(({ rules }) => rules.length === POCKET_TYPES.length) ?? limits[0];
-  byId('limit').hidden = !limit;
-  byId('limit').textContent = limit ? t(limit.key) : '';
+function openPlate(id) {
+  const { workspace, plate } = state;
+  if (id === plate) return;
+  openObject(workspace.plates.find((item) => item.id === id).copies[0]);
+  byId('panel-body').scrollTop = 0;
+}
 
-  const plates = project.plates.filter(({ id }) => project.instances.some(({ plate }) => plate === id));
-  byId('plate-row').hidden = plates.length < 2;
-  byId('plate').replaceChildren(
-    ...plates.map(({ id, name }) => new Option(name || `${t('file.plate')} ${id}`, id, false, id === instance.plate)),
-  );
-  const onPlate = project.instances.filter(({ plate }) => plate === instance.plate);
-  byId('object-row').hidden = onPlate.length < 2;
-  byId('object').replaceChildren(
-    ...onPlate.map((item) => {
-      const name = project.objects.get(item.objectId).name.replace(/\.(stl|step|stp|obj|3mf)$/i, '');
-      const label = item.copy ? `${name} (${t('file.copy', { number: item.copy + 1 })})` : name;
-      return new Option(label, project.instances.indexOf(item), false, item === instance);
-    }),
-  );
+/** Looks at the rest of the project little by little, so the page stays responsive. */
+async function readOtherObjects() {
+  const { workspace } = state;
+  const rest = workspace.unread();
+  state.isReading = rest.length > 0;
+  if (rest.length) renderFindings();
+  for (const [i, instance] of rest.entries()) {
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    if (state.workspace !== workspace) return;
+    workspace.read(instance);
+    state.isReading = i < rest.length - 1;
+    if (workspace.objectsOn(state.plate).some(({ objectId }) => objectId === instance.objectId)) drawInserts();
+    renderFindings();
+  }
 }
 
 function showHome(error = '') {
-  state.project = null;
+  state.workspace = null;
   if (viewer) {
     viewer.enabled = false;
     viewer.clear();
@@ -317,7 +333,7 @@ async function openBytes(bytes, name, example) {
     const project = /\.stl$/i.test(name) ? readStl(bytes, name) : readProject(bytes);
     await loadViewer();
     viewer.clear();
-    Object.assign(state, { project, fileName: name });
+    Object.assign(state, { workspace: new Workspace(project), fileName: name, plate: undefined, selected: null });
     byId('file-name').textContent = name;
     byId('file-name').title = name;
     for (const id of ['panel', 'view-tools']) byId(id).hidden = false;
@@ -325,11 +341,11 @@ async function openBytes(bytes, name, example) {
     if (example) state.draft = createInsert(example.inserts[0].preset);
     openObject(project.instances.find(({ plate }) => plate !== null) ?? project.instances[0]);
     if (example) {
-      state.entries = exampleInserts(example).map((insert) => ({ insert }));
-      [state.selected] = state.entries;
+      [state.selected] = exampleInserts(example).map((insert) => state.workspace.add(state.scene, insert));
       update();
     }
     byId('view').focus({ preventScroll: true });
+    readOtherObjects();
   } catch (error) {
     if (!(error instanceof UserError)) console.error(error);
     showHome(error instanceof UserError ? t(error.key, error.vars) : t('error.unreadable'));
@@ -342,7 +358,7 @@ async function openFile(file) {
   if (!file) return;
   if (/\.(3mf|stl)$/i.test(file.name)) {
     await openBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-  } else if (state.project) {
+  } else if (state.workspace) {
     byId('actions').hidden = false;
     showOutcome(t('error.fileType'), 'bad');
   } else {
@@ -361,16 +377,20 @@ async function openExample(example) {
 }
 
 function buildOutput() {
-  const { project, instance, material, grid, entries, fileName } = state;
-  const named = entries.map((entry) => ({ ...entry, name: insertName(entry.insert) }));
+  const { workspace, scene, fileName } = state;
+  const { project, entries } = workspace;
+  const withNames = (list) => list.map((entry) => ({ ...entry, name: insertName(entry.insert) }));
   const suffix = entries.every(({ insert }) => insert.cavity) ? 'output.paused' : 'output.suffix';
   const base = `${fileName.replace(/\.(3mf|stl)$/i, '')} ${t(suffix)}`;
-  if (project.kind === '3mf') return { name: `${base}.3mf`, ...embedInserts(project, instance, named) };
+  if (project.kind === '3mf') {
+    const groups = workspace.groups().map((group) => ({ ...group, entries: withNames(group.entries) }));
+    return { name: `${base}.3mf`, ...embedInserts(project, groups) };
+  }
 
-  const { bytes, pauses } = carveStl(project, material, named);
+  const { bytes, pauses } = carveStl(project, scene.material, withNames(entries));
   // An STL cannot hold the pause, so its layer goes in the file name.
   const pause = pauses.length ? ` - ${t('output.pause', { layers: pauses.join(' + ') })}` : '';
-  const layer = pauses.length ? ` (${formatLength(grid.layer, 2)})` : '';
+  const layer = pauses.length ? ` (${formatLength(scene.grid.layer, 2)})` : '';
   return { name: `${base}${pause}${layer}.stl`, bytes };
 }
 
@@ -408,28 +428,22 @@ async function openInBambu() {
 }
 
 async function checkGcode() {
-  const { project, instance, entries, grid } = state;
-  const [originX, originY] = plateOrigin(project, instance.plate);
-  const targets = entries.map(({ insert, pocket: { x, y, z0, z1, pauseLayer } }) => ({
-    ...insert,
-    name: insertName(insert),
-    x: x - originX,
-    y: y - originY,
-    z0,
-    z1,
-    pauseZ: pauseLayer && grid.top(pauseLayer),
-    // The floor and the walls of a pocket of the model may have any shape: only the room for the insert counts.
-    ...(insert.cavity && { cavity: true, sideGap: -0.3, z0: (z0 + z1) / 2 }),
-  }));
-  const plate = project.plates.findIndex(({ id }) => id === instance.plate) + 1;
+  const { workspace } = state;
   const file = await saveOnServer();
-  const report = await callServer('check', JSON.stringify({ file, check: { plate, targets } }));
-  if (report.status === 'problems') {
-    const lines = report.problems.map(({ key, name, value = 0 }) => t(key, { name, value: formatNumber(value) }));
-    showOutcome(lines.join(' '), 'bad');
-  } else {
-    showOutcome(t(`check.${report.status}`, report), report.status === 'ok' ? 'ok' : 'warn');
+  const plates = workspace.plates.filter(({ id }) => workspace.summary(id).inserts);
+  for (const { id } of plates) {
+    const index = workspace.project.plates.findIndex((plate) => plate.id === id) + 1;
+    const check = { plate: index, targets: workspace.checkTargets(id, insertName) };
+    const report = await callServer('check', JSON.stringify({ file, check }));
+    if (report.status === 'ok') continue;
+    const lines = report.problems?.length
+      ? report.problems.map(({ key, name, value = 0 }) => t(key, { name, value: formatNumber(value) }))
+      : [t(`check.${report.status}`, report)];
+    if (plates.length > 1) lines.unshift(`${plateName(plates.find((plate) => plate.id === id))}:`);
+    showOutcome(lines.join(' '), report.status === 'problems' ? 'bad' : 'warn');
+    return;
   }
+  showOutcome(t('check.ok'), 'ok');
 }
 
 async function run(id, action) {
@@ -463,14 +477,12 @@ function translate() {
     const cards = examples.filter((example) => example.group === group).map((e) => exampleCard(e, openExample));
     byId(group).replaceChildren(...cards);
   }
-  if (!state.project) return;
-  renderPickers();
-  update();
+  if (state.workspace) update();
 }
 
 function onKeyDown(event) {
-  const { selected, entries } = state;
-  if (event.key === 'Escape' && !selected && entries.length) {
+  const { workspace, selected } = state;
+  if (event.key === 'Escape' && workspace && !selected && ownEntries().length) {
     removeCurrent();
     return;
   }
@@ -532,10 +544,13 @@ function listen() {
       translate();
     });
   }
-  onChange('plate', (id) => openObject(state.project.instances.find(({ plate }) => plate === Number(id))));
-  onChange('object', (index) => openObject(state.project.instances[index], { keepView: true }));
+  onChange('object', (id) => {
+    const { copies } = state.workspace.objectsOn(state.plate).find(({ objectId }) => objectId === id);
+    openObject(copies[0], { keepView: true });
+  });
 
-  onClick('use-cavities', useCavities);
+  onClick('use-cavities', () => usePockets(waitingOn(state.workspace.plates)));
+  onClick('use-cavities-here', () => usePockets(waitingOn([{ id: state.plate }])));
   onClick('add', startAnother);
   onClick('remove', removeCurrent);
   onClick('fix', fixPosition);
@@ -552,8 +567,9 @@ function listen() {
   }
   for (const axis of ['x', 'y']) {
     onClick(`turn-${axis}`, () => {
-      turnModel(state.project, axis);
-      openObject(state.instance);
+      turnModel(state.workspace.project, axis);
+      state.workspace = new Workspace(state.workspace.project);
+      openObject(state.scene.instance);
     });
   }
 
@@ -564,7 +580,7 @@ function listen() {
   byId('floor').addEventListener('input', () => changeFloor(Number(byId('floor').value)));
   byId('opacity').addEventListener('input', () => viewer.setOpacity(Number(byId('opacity').value)));
   for (const button of document.querySelectorAll('[data-look]')) {
-    button.addEventListener('click', () => viewer.look(button.dataset.look, state.material.bounds));
+    button.addEventListener('click', () => viewer.look(button.dataset.look));
   }
 
   onClick('download', () => run('download', download));
@@ -588,7 +604,7 @@ async function detectServer() {
   const response = await fetch('api/status');
   if (!response.ok) return;
   state.hasBambu = (await response.json()).bambu;
-  if (state.project) render();
+  if (state.workspace) render();
 }
 
 detectLanguage();

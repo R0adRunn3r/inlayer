@@ -12,6 +12,7 @@ import { analyseGcode } from '../server/gcode.js';
 import {
   a1MiniProfiles,
   addPauses,
+  addTo,
   asciiStl,
   binaryStl,
   box,
@@ -23,6 +24,9 @@ import {
   fixture,
   MAGNET,
   NUT,
+  onTwoPlates,
+  openWorkspace,
+  saveWorkspace,
   withoutPauses,
 } from './helpers.js';
 
@@ -43,28 +47,6 @@ function transformed(archive, degrees, scaleX, scaleY) {
   const matrix = [cos * scaleX, sin * scaleX, 0, -sin * scaleY, cos * scaleY, 0, 0, 0, 1, 90, 90, 0];
   const text = matrix.map((value) => value.toFixed(9)).join(' ');
   return edit(archive, { model: (xml) => xml.replace(/(<item [^>]*transform=")[^"]*"/, `$1${text}"`) });
-}
-
-/** A project with the same model on two plates. */
-function onTwoPlates(archive) {
-  const moveToSecondPlate = (item) =>
-    item
-      .replace(/transform="([^"]*)"/, (_, text) => {
-        const values = text.split(' ');
-        values[9] = String(Number(values[9]) + 216);
-        return `transform="${values.join(' ')}"`;
-      })
-      .replace(/p:UUID="[^"]*"/, 'p:UUID="00000009-b1ec-4553-aec9-835e5b724bb4"');
-  const secondPlate = (plate) =>
-    plate
-      .replace('plater_id" value="1"', 'plater_id" value="2"')
-      .replace('instance_id" value="0"', 'instance_id" value="1"')
-      .replace(/identify_id" value="\d+"/, 'identify_id" value="77"')
-      .replaceAll('plate_1', 'plate_2');
-  return edit(archive, {
-    model: (xml) => xml.replace(/<item [^>]*\/>/, (item) => item + moveToSecondPlate(item)),
-    objects: (xml) => xml.replace(/<plate>[\s\S]*?<\/plate>/, (plate) => plate + secondPlate(plate)),
-  });
 }
 
 const withSupports = (archive, type = 'normal(auto)') =>
@@ -118,6 +100,40 @@ describe('projects', suite, () => {
       embed(fixture('keychain'), [{}, MAGNET, { ...MAGNET, h: 1.4, mode: 'closed' }, { ...NUT, h: 2 }]),
   };
   for (const [name, build] of Object.entries(cases)) test(name, () => assertSlicesWell(build()));
+});
+
+describe('several plates', suite, () => {
+  const everyPlate = (workspace) =>
+    inTemporaryFolder(async (folder) => {
+      const file = path.join(folder, 'project.3mf');
+      await writeFile(file, saveWorkspace(workspace).bytes);
+      const checks = workspace.plates.map(async ({ id }, i) => {
+        const report = await checkProject(
+          file,
+          { plate: i + 1, targets: workspace.checkTargets(id, () => 'insert') },
+          50_000,
+        );
+        assert.equal(report.status, 'ok', `plate ${id}: ${JSON.stringify(report)}`);
+        return report.pauses.length;
+      });
+      return Promise.all(checks);
+    });
+
+  test('different objects', async () => {
+    const workspace = openWorkspace(fixture('two-plates'));
+    for (const { id } of workspace.plates) {
+      for (const { scene } of workspace.objectsOn(id)) workspace.fill(scene, workspace.waiting(scene));
+    }
+    addTo(workspace, workspace.plates[1].copies[0], createInsert('nut-m3', { h: 1.6 }));
+    assert.deepEqual(await everyPlate(workspace), [1, 3]);
+  });
+
+  test('copies of an object', async () => {
+    const workspace = openWorkspace(onTwoPlates(fixture('keychain')));
+    addTo(workspace, workspace.plates[0].copies[0], createInsert('magnet-10x5x2', { mode: 'closed', rot: 30 }));
+    workspace.showPlate(2);
+    assert.deepEqual(await everyPlate(workspace), [1, 1]);
+  });
 });
 
 describe('examples', suite, () => {

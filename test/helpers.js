@@ -9,6 +9,7 @@ import { pocketNeeds, resolvePocket, reviewInsert } from '../public/js/core/pock
 import { layerGrid, plateOrigin, readProject } from '../public/js/core/project.js';
 import { footprint, prism } from '../public/js/core/shapes.js';
 import { carveStl, readStl, turnModel } from '../public/js/core/stl.js';
+import { Workspace } from '../public/js/core/workspace.js';
 import { findBambu } from '../server/bambu.js';
 
 const read = (file) => new Uint8Array(readFileSync(new URL(file, import.meta.url)));
@@ -64,6 +65,28 @@ export function edit(archive, { settings, model, objects, add = {} }) {
   return zipSync(files);
 }
 
+/** A project with the same model on two plates. */
+export function onTwoPlates(archive) {
+  const moveToSecondPlate = (item) =>
+    item
+      .replace(/transform="([^"]*)"/, (_, text) => {
+        const values = text.split(' ');
+        values[9] = String(Number(values[9]) + 216);
+        return `transform="${values.join(' ')}"`;
+      })
+      .replace(/p:UUID="[^"]*"/, 'p:UUID="00000009-b1ec-4553-aec9-835e5b724bb4"');
+  const secondPlate = (plate) =>
+    plate
+      .replace('plater_id" value="1"', 'plater_id" value="2"')
+      .replace('instance_id" value="0"', 'instance_id" value="1"')
+      .replace(/identify_id" value="\d+"/, 'identify_id" value="77"')
+      .replaceAll('plate_1', 'plate_2');
+  return edit(archive, {
+    model: (xml) => xml.replace(/<item [^>]*\/>/, (item) => item + moveToSecondPlate(item)),
+    objects: (xml) => xml.replace(/<plate>[\s\S]*?<\/plate>/, (plate) => plate + secondPlate(plate)),
+  });
+}
+
 /** Places inserts in a project. Those without a position look for one, starting from the side in `from`. */
 export function place(project, inserts, { instance: index = 0 } = {}) {
   const instance = project.instances[index];
@@ -104,7 +127,31 @@ export function embed(archive, inserts, options = {}) {
   const instance = project.instances[options.instance ?? 0];
   const plate = project.plates.findIndex(({ id }) => id === instance.plate) + 1;
   const targets = checkTargets(placed.entries, placed.grid, plateOrigin(project, instance.plate));
-  return { ...placed, ...embedInserts(project, instance, placed.entries), check: { plate, targets } };
+  return { ...placed, ...embedInserts(project, [{ instance, entries: placed.entries }]), check: { plate, targets } };
+}
+
+/** A project opened as in the app, with every object read. */
+export function openWorkspace(archive) {
+  const workspace = new Workspace(readProject(archive));
+  for (const instance of workspace.unread()) workspace.read(instance);
+  return workspace;
+}
+
+/** Adds an insert where it fits, seen through the given copy. */
+export function addTo(workspace, instance, insert) {
+  const scene = workspace.open(instance);
+  const spot = findSpot(scene.material, scene.grid, pocketNeeds(insert, scene.grid));
+  const entry = workspace.add(scene, { ...insert, ...spot });
+  workspace.review(scene);
+  return entry;
+}
+
+export function saveWorkspace(workspace) {
+  const named = ({ insert, ...entry }, i) => ({ ...entry, insert, name: `${insert.preset} ${i}` });
+  return embedInserts(
+    workspace.project,
+    workspace.groups().map(({ instance, entries }) => ({ instance, entries: entries.map(named) })),
+  );
 }
 
 const NO_PAUSES = '<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer>\n</custom_gcodes_per_layer>\n';

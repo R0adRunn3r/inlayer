@@ -12,6 +12,7 @@ import { footprint, prism } from '../public/js/core/shapes.js';
 import { readStl, turnModel } from '../public/js/core/stl.js';
 import {
   addPauses,
+  addTo,
   asciiStl,
   binaryStl,
   box,
@@ -21,7 +22,10 @@ import {
   embed,
   fileText,
   fixture,
+  onTwoPlates,
+  openWorkspace,
   place,
+  saveWorkspace,
   TAG,
   upright,
   withoutPauses,
@@ -352,6 +356,80 @@ test('finds again the pockets cut into an STL', () => {
   assert.equal(rest.length, 0);
   assert.deepEqual([cavity.pauseLayer], pauses);
   allNear([cavity.x, cavity.y, cavity.w], [entries[0].insert.x, entries[0].insert.y, 25.5]);
+});
+
+test('one file holds the inserts of every object and plate', () => {
+  const workspace = openWorkspace(fixture('two-plates'));
+  const status = () => workspace.plates.map(({ id }) => workspace.summary(id));
+  assert.deepEqual(status(), [
+    { inserts: 0, waiting: 1, problems: 0 },
+    { inserts: 0, waiting: 2, problems: 0 },
+  ]);
+  const [first, second] = workspace.plates;
+  for (const { scene } of workspace.objectsOn(second.id)) workspace.fill(scene, workspace.waiting(scene));
+  addTo(workspace, first.copies[0], createInsert('magnet-6x2'));
+  assert.deepEqual(status(), [
+    { inserts: 1, waiting: 1, problems: 0 },
+    { inserts: 2, waiting: 0, problems: 0 },
+  ]);
+  const [{ scene }] = workspace.objectsOn(first.id);
+  workspace.fill(scene, workspace.waiting(scene));
+  const { bytes } = saveWorkspace(workspace);
+  const saved = readProject(bytes);
+  assert.deepEqual(pauseHeights(saved, first.id), [2.4]);
+  assert.deepEqual(pauseHeights(saved, second.id), [3.6, 4.6]);
+  const parts = [...saved.objects.values()].map(({ volumes }) =>
+    volumes
+      .map(({ subtype }) => subtype)
+      .sort()
+      .join(),
+  );
+  assert.deepEqual(parts.sort(), [
+    'negative_part,normal_part,support_blocker,support_blocker',
+    'normal_part,support_blocker',
+    'normal_part,support_blocker',
+  ]);
+  assert.equal(openWorkspace(bytes).summary(second.id).waiting, 0);
+});
+
+test('an object has the same inserts in all its copies', () => {
+  const turn = (xml) => {
+    let copy = 0;
+    return xml.replace(/(<item [^>]*transform=")([^"]*)"/g, (all, start, text) => {
+      if (copy++ === 0) return all;
+      return `${start}0 1 0 -1 0 0 0 0 1 ${text.split(' ').slice(9).join(' ')}"`;
+    });
+  };
+  const workspace = openWorkspace(edit(onTwoPlates(fixture('keychain')), { model: turn }));
+  const [here, there] = workspace.plates.map(({ copies }) => copies[0]);
+  const bar = { ...createInsert('magnet-10x5x2', { mode: 'closed' }), rot: 20 };
+  const entry = addTo(workspace, here, bar);
+  const before = { ...entry.insert };
+  const parts = () => fileText(saveWorkspace(workspace).bytes, OBJECTS).match(/key="matrix" value="[^"]*"/g);
+  const placed = parts();
+  assert.deepEqual(workspace.summary(2), { inserts: 1, waiting: 0, problems: 0 });
+
+  workspace.showPlate(2);
+  assert.equal(entry.scene.instance, there);
+  near(entry.insert.rot, 110);
+  assert.notEqual(entry.insert.x, before.x);
+  assert.equal(entry.level, 'ok');
+  const moved = parts();
+  const numbersIn = (texts) =>
+    texts
+      .join()
+      .match(/-?\d+(\.\d+)?(e-?\d+)?/g)
+      .map(Number);
+  // The transform turns with the copy, but its position on the object stays the same.
+  const position = (texts) => [3, 7, 11].map((i) => numbersIn(texts)[i]);
+  allNear(position(moved), position(placed));
+
+  workspace.open(here);
+  allNear([entry.insert.x, entry.insert.y, entry.insert.rot], [before.x, before.y, before.rot]);
+  const { bytes } = saveWorkspace(workspace);
+  assert.deepEqual(pauseHeights(readProject(bytes), 1), pauseHeights(readProject(bytes), 2));
+  workspace.remove(entry);
+  assert.deepEqual(workspace.groups(), []);
 });
 
 test('magnet gaps follow the pocket type, unless edited', () => {

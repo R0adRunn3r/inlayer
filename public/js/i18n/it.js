@@ -76,14 +76,24 @@ export default {
   'view.hintNext': 'Clicca dove va il prossimo inserto, oppure premi Esc per annullare.',
   'view.hintMove': 'Per spostare l’inserto trascina le frecce o il suo centro. Trascina altrove per ruotare la vista.',
 
-  'view.hintFound': 'In arancione gli incavi trovati nel modello. Clicca sul modello per crearne uno nuovo.',
+  'view.hintFound':
+    'In arancione gli incavi trovati nel modello: cliccane uno per aggiungere la sua pausa. Clicca altrove per crearne uno nuovo.',
   'view.hintCavity': 'Questo incavo fa parte del modello, quindi resta dov’è. Trascina per ruotare la vista.',
 
   'file.open': 'Apri un altro',
   'file.home': 'Inizio',
-  'file.plate': 'Piatto',
   'file.object': 'Oggetto',
-  'file.copy': 'copia {number}',
+  'file.copies': '{name} ({count} copie)',
+  'file.sameInserts': 'Questo oggetto ha {count} copie: ricevono tutte gli stessi inserti.',
+
+  'plates.title': 'Piatti',
+  'plates.name': 'Piatto {number}',
+  'plates.reading': 'Guardo gli altri piatti…',
+  'plates.insert': '1 inserto | {count} inserti',
+  'plates.pocket': '1 incavo | {count} incavi',
+  'plates.partly': '{count} di {total}',
+  'plates.problem': 'Da sistemare',
+  'plates.empty': 'Nessun inserto',
 
   'layers.title': 'Modello e layer',
   'layers.height': 'Altezza layer',
@@ -92,14 +102,19 @@ export default {
   'layers.turnX': 'Gira attorno a X',
   'layers.turnY': 'Gira attorno a Y',
 
-  'cavity.one': 'Incavo trovato nel modello',
-  'cavity.many': '{count} incavi trovati nel modello',
+  'cavity.found': 'Incavo trovato nel modello | {count} incavi trovati nel modello',
+  'cavity.onPlate': '1 incavo trovato su {plate} | {count} incavi trovati su {plate}',
+  'cavity.onPlates': '{count} incavi trovati su {plates} piatti',
   'cavity.circle': 'Rotondo, largo {w} mm e alto {h} mm',
   'cavity.hex': 'Esagonale, largo {w} mm e alto {h} mm',
   'cavity.rect': 'Rettangolare, {w} per {d} mm e alto {h} mm',
   'cavity.count': '({count} incavi)',
   'cavity.suits': 'Sembra fatto per:',
-  'cavity.add': 'Aggiungi la pausa al layer {layers}',
+  'cavity.add': 'Aggiungi la pausa al layer {layer}',
+  'cavity.addMany': 'Aggiungi le pause ai layer {layers}',
+  'cavity.addAll': 'Aggiungi tutte le pause',
+  'cavity.addHere': 'Solo su questo piatto',
+  'cavity.added': 'Pause aggiunte su {plates} piatti',
   'cavity.inSlicer': 'Nel tuo slicer aggiungi una pausa:',
   'cavity.pauseAt': 'a {height}, prima del layer {layer}',
   'cavity.show': 'Vedi i dettagli',
@@ -203,6 +218,7 @@ export default {
   'tip.nut': 'Senza foro la vite non può raggiungere il dado, a meno che il modello non ne abbia già uno.',
 
   'steps.printing': 'Durante la stampa',
+  'steps.printingPlate': 'Durante la stampa di {plate}',
   'steps.pause': 'La stampante si ferma al layer {layer}. Inserisci: {names}.',
   'steps.magnet':
     'Incolla il magnete, aspetta che la colla faccia presa e riprendi. Resta lì finché due layer non lo coprono.',
@@ -219,6 +235,10 @@ export default {
   'action.downloadStl': 'Scarica l’STL',
   'action.working': 'Un momento…',
   'action.fixFirst': 'Prima sistema o rimuovi gli inserti segnati in rosso.',
+  'action.fixFirstOn': 'Prima sistema o rimuovi gli inserti segnati in rosso: {plates}.',
+  'action.holds':
+    'Il file contiene tutto il progetto, con 1 inserto. | Il file contiene tutto il progetto, con {count} inserti.',
+  'action.left': 'Resta 1 incavo senza pausa. | Restano {count} incavi senza pausa.',
   'action.opened': 'Apro “{file}” in Bambu Studio. Affettalo e controlla l’anteprima prima di stampare.',
   'action.downloaded': 'Scaricato “{file}”. Affettalo e controlla l’anteprima prima di stampare.',
 

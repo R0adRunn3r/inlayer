@@ -237,14 +237,18 @@
       </header>
 
       <div id="panel-body">
-        <label id="plate-row" class="row" hidden>
-          <span data-t="file.plate">Plate</span>
-          <select id="plate"></select>
-        </label>
+        <section id="plates" aria-labelledby="plates-title" hidden>
+          <h2 id="plates-title" data-t="plates.title">Plates</h2>
+          <div id="plate-list"></div>
+          <p id="reading-project" class="note" role="status" data-t="plates.reading" hidden>
+            Looking at the other plates…
+          </p>
+        </section>
         <label id="object-row" class="row" hidden>
           <span data-t="file.object">Object</span>
           <select id="object"></select>
         </label>
+        <p id="copies" class="note" hidden></p>
         <p id="limit" class="notice" role="alert" hidden></p>
 
         <div id="work">
@@ -273,6 +277,7 @@
             <h2 id="cavity-title"></h2>
             <ul id="cavity-list"></ul>
             <button id="use-cavities" class="primary wide"></button>
+            <button id="use-cavities-here" class="wide"></button>
           </section>
 
           <section>
@@ -382,7 +387,9 @@
       </div>
 
       <footer id="actions" hidden>
-        <p id="fix-first" class="bad" data-t="action.fixFirst" hidden>Fix or remove the inserts marked in red first.</p>
+        <p id="fix-first" class="bad" hidden></p>
+        <p id="file-summary" class="note" hidden></p>
+        <p id="file-left" class="warn" hidden></p>
         <button id="open-bambu" class="primary wide" data-t="action.openBambu" hidden>Open in Bambu Studio</button>
         <div class="buttons">
           <button id="check" data-t="action.check" hidden>Check the G-code</button>
