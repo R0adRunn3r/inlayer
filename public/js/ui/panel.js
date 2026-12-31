@@ -18,6 +18,7 @@ export const FIELDS = {
   topGap: [0, 5],
   bore: [0.5, 50],
 };
+const DOWNLOAD = { '3mf': 'action.downloadProject', stl: 'action.downloadStl', model: 'action.downloadModel' };
 const KINDS = ['nfc', 'magnet', 'nut', 'coin', 'custom'];
 const SIZE_LABEL = { circle: 'insert.diameter', rect: 'insert.length', hex: 'insert.flats' };
 
@@ -98,12 +99,15 @@ function renderObjects({ workspace, plate, scene }) {
       return new Option(label, objectId, false, objectId === scene.instance.objectId);
     }),
   );
-  byId('copies').hidden = scene.copies < 2;
-  byId('copies').textContent = t('file.sameInserts', { count: scene.copies });
   const { limits, allowedModes } = scene;
+  byId('copies').hidden = scene.copies < 2 || !allowedModes.length;
+  byId('copies').textContent = t('file.sameInserts', { count: scene.copies });
   const limit = allowedModes.length ? limits[0] : limits.find(({ rules }) => rules.length === 3);
   byId('limit').hidden = !limit;
-  byId('limit').textContent = limit ? t(limit.key) : '';
+  const { name, from, height, layer } = limit?.change ?? { name: '' };
+  const [start, after, before] = [from, height, layer].map((value) => formatNumber(Math.round(value * 100) / 100));
+  const change = { object: objectName({ name }), from: start, height: after, layer: before };
+  byId('limit').textContent = limit ? t(limit.key, change) : '';
 }
 
 /** Inserts of the plate, under the name of their object when there is more than one. */
@@ -236,7 +240,8 @@ function renderCavities({ workspace, plate, scene, own }) {
         : counted('cavity.found', count);
   const lines = describeCavities(everywhere);
   const layers = layerNumbers(everywhere.map(({ cavity }) => cavity));
-  if (project.kind === 'stl') {
+  const hasNoPauses = project.kind !== '3mf';
+  if (hasNoPauses) {
     const height = (layer) => formatLength(scene.grid.top(layer - 1), 2);
     const pauses = layers.map((layer) => t('cavity.pauseAt', { height: height(layer), layer }));
     const texts = pauses.flatMap((pause) => [element('br'), element('b', { textContent: pause })]);
@@ -245,7 +250,7 @@ function renderCavities({ workspace, plate, scene, own }) {
   byId('cavity-list').replaceChildren(...lines);
   const add =
     layers.length > 1 ? t('cavity.addMany', { layers: layers.join(', ') }) : t('cavity.add', { layer: layers[0] });
-  byId('use-cavities').textContent = project.kind === 'stl' ? t('cavity.show') : isSpread ? t('cavity.addAll') : add;
+  byId('use-cavities').textContent = hasNoPauses ? t('cavity.show') : isSpread ? t('cavity.addAll') : add;
 }
 
 function renderVerdict({ selected, message }) {
@@ -306,7 +311,7 @@ function tipFor({ kind, mode, boreDirection, cavity }) {
 
 /** What happens while the plate prints. A pause stops the whole plate, so its objects are taken together. */
 function renderSteps({ workspace, plate, scene: { grid }, hasProblems }) {
-  const isStl = workspace.project.kind === 'stl';
+  const hasNoPauses = workspace.project.kind !== '3mf';
   const objects = workspace.objectsOn(plate).filter((object) => object.scene);
   const inserts = objects.flatMap(({ scene, copies }) =>
     workspace
@@ -321,9 +326,9 @@ function renderSteps({ workspace, plate, scene: { grid }, hasProblems }) {
       const [{ layer, z1 }] = group;
       const names = insertNames(group.map(({ insert }) => insert));
       const vars = { layer, before: layer - 1, height: formatLength(z1, 2), names };
-      return t(isStl ? 'steps.pauseAt' : 'steps.pause', vars);
+      return t(hasNoPauses ? 'steps.pauseAt' : 'steps.pause', vars);
     });
-  if (isStl) {
+  if (hasNoPauses) {
     const sizes = { layer: formatLength(grid.layer, 2), firstLayer: formatLength(grid.firstLayer, 2) };
     if (steps.length) steps.unshift(t('steps.layers', sizes));
     steps.push(t('steps.supports'), t('steps.preview'));
@@ -333,16 +338,16 @@ function renderSteps({ workspace, plate, scene: { grid }, hasProblems }) {
   byId('steps').hidden = hasProblems || !hasInserts || !steps.length;
   const name = plateName(workspace.plates.find(({ id }) => id === plate) ?? { id: plate });
   const printing = workspace.plates.length > 1 ? t('steps.printingPlate', { plate: name }) : t('steps.printing');
-  byId('steps-title').textContent = isStl ? t('steps.slicer') : printing;
+  byId('steps-title').textContent = hasNoPauses ? t('steps.slicer') : printing;
   byId('step-list').replaceChildren(...steps.map((textContent) => element('li', { textContent })));
 }
 
 function renderActions({ workspace, hasProblems, hasBambu }) {
   const { project, plates, entries } = workspace;
-  const isStl = project.kind === 'stl';
-  const canOpen = hasBambu && !isStl;
-  // An STL cannot hold a pause, so without new pockets there is nothing to save.
-  const isUnchanged = isStl && entries.every(({ insert }) => insert.cavity);
+  const hasNoPauses = project.kind !== '3mf';
+  const canOpen = hasBambu && !hasNoPauses;
+  // A model cannot hold a pause, so without new pockets there is nothing to save.
+  const isUnchanged = hasNoPauses && entries.every(({ insert }) => insert.cavity);
   byId('actions').hidden = !entries.length || isUnchanged;
 
   const totals = plates.map((plate) => ({ plate, ...workspace.summary(plate.id) }));
@@ -360,9 +365,7 @@ function renderActions({ workspace, hasProblems, hasBambu }) {
   byId('open-bambu').hidden = !canOpen;
   byId('check').hidden = !canOpen;
   byId('download').classList.toggle('primary', !canOpen);
-  byId('download').textContent = t(
-    canOpen ? 'action.download' : isStl ? 'action.downloadStl' : 'action.downloadProject',
-  );
+  byId('download').textContent = t(canOpen ? 'action.download' : DOWNLOAD[project.kind]);
   for (const id of ['open-bambu', 'check', 'download']) byId(id).disabled = hasProblems;
 }
 
@@ -376,7 +379,8 @@ export function renderOverview(state, { onPlate }) {
 export function renderPanel(state, { onSelect, onPlate }) {
   const { workspace, selected, own } = state;
   const view = { ...state, hasProblems: workspace.entries.some(({ level }) => level === 'bad') };
-  byId('layers').hidden = workspace.project.kind !== 'stl';
+  byId('layers').hidden = workspace.project.kind === '3mf';
+  byId('no-settings').hidden = workspace.project.kind !== 'model';
   byId('add').hidden = !selected;
   byId('list-actions').hidden = !own.length;
   byId('remove').textContent = t(selected ? 'inserts.remove' : 'inserts.cancel');

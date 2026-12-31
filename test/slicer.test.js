@@ -22,6 +22,9 @@ import {
   example,
   examples,
   fixture,
+  heightProfile,
+  heightRanges,
+  modelArchive,
   MAGNET,
   NUT,
   onTwoPlates,
@@ -81,6 +84,22 @@ describe('projects', suite, () => {
     'thin layers': () => embed(edit(fixture('mini'), { settings: { layer_height: '0.08' } }), {}),
     'normal supports': () => embed(withSupports(fixture('mini')), {}),
     'tree supports': () => embed(withSupports(fixture('mini'), 'tree(auto)'), {}),
+    'height range with the same layers': () =>
+      embed(edit(fixture('mini'), { add: heightRanges(1, [[0, 114, 0.2]]) }), {}),
+    'height range right above the pause': () => {
+      const free = embed(fixture('mini'), {});
+      const top = free.grid.top(free.pauses[0]);
+      return embed(edit(fixture('mini'), { add: heightRanges(1, [[top, top + 4, 0.12]]) }), {});
+    },
+    'height profile that starts above the pause': () => {
+      const points = [
+        [0, 0.2],
+        [5, 0.2],
+        [8, 0.1],
+        [37.5, 0.1],
+      ];
+      return embed(edit(fixture('mini'), { add: heightProfile(1, points) }), {});
+    },
     'two colours': () => embed(fixture('mini-two-colours'), {}),
     'small tag near the top': () => embed(fixture('mini'), { w: 8, h: 0.4, from: 'top' }),
     'rotated, scaled and mirrored object': () => embed(transformed(fixture('keychain'), 33, 1.1, -0.95), {}),
@@ -128,11 +147,51 @@ describe('several plates', suite, () => {
     assert.deepEqual(await everyPlate(workspace), [1, 3]);
   });
 
+  test('a neighbour with other layer heights', async () => {
+    const thin = (xml) => xml.replace(/(<object id="6">)/, '$1\n    <metadata key="layer_height" value="0.12"/>');
+    const workspace = openWorkspace(edit(fixture('two-plates'), { objects: thin }));
+    const [{ scene }] = workspace.objectsOn(2);
+    addTo(workspace, scene.instance, createInsert('nfc-25'));
+    assert.deepEqual(await everyPlate(workspace), [0, 1]);
+  });
+
   test('copies of an object', async () => {
     const workspace = openWorkspace(onTwoPlates(fixture('keychain')));
     addTo(workspace, workspace.plates[0].copies[0], createInsert('magnet-10x5x2', { mode: 'closed', rot: 30 }));
     workspace.showPlate(2);
     assert.deepEqual(await everyPlate(workspace), [1, 1]);
+  });
+});
+
+describe('CAD models', suite, () => {
+  const slice = (workspace) =>
+    inTemporaryFolder(async (folder) => {
+      const profiles = Object.entries(a1MiniProfiles());
+      await Promise.all(profiles.map(([name, profile]) => writeFile(path.join(folder, name), JSON.stringify(profile))));
+      await writeFile(path.join(folder, 'model.3mf'), saveWorkspace(workspace).bytes);
+      const settings = ['--load-settings', 'machine.json;process.json', '--load-filaments', 'filament.json'];
+      const output = ['--arrange', '0', '--slice', '0', '--outputdir', folder.replaceAll('\\', '/')];
+      await runBambu([...settings, ...output, 'model.3mf'], folder, 40_000);
+      const targets = workspace.checkTargets(1, () => 'insert');
+      const { pockets } = analyseGcode(await readFile(path.join(folder, 'plate_1.gcode'), 'latin1'), targets);
+      assert.equal(pockets.length, workspace.entries.length);
+      for (const { filament, layers, covered } of pockets) assert.ok(filament < 0.01 && layers > 0 && covered);
+    });
+
+  test('two pieces in inches', () => {
+    const meshes = { 1: box(0, 0, 0, 2, 2, 0.3), 2: box(0, 0, 0, 1, 1, 0.5) };
+    const workspace = openWorkspace(modelArchive({ meshes, unit: 'inch', items: [{ id: 1 }, { id: 2 }] }));
+    const [plate, block] = workspace.project.instances;
+    addTo(workspace, plate, createInsert('nfc-25'));
+    addTo(workspace, block, createInsert('nut-m3'));
+    return slice(workspace);
+  });
+
+  test('a mirrored piece', () => {
+    const items = [{ id: 1, transform: '-1 0 0 0 1 0 0 0 1 0 0 0' }];
+    const workspace = openWorkspace(modelArchive({ meshes: { 1: box(0, 0, 0, 50, 35, 6) }, items }));
+    addTo(workspace, workspace.project.instances[0], createInsert('magnet-10x2', { mode: 'closed' }));
+    return slice(workspace);
   });
 });
 

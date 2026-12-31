@@ -36,7 +36,7 @@ Everything runs in the browser. There is no account and no upload: your models s
 | You open | You get |
 |---|---|
 | A Bambu Studio project (`.3mf`) | The same project with pockets and pauses in place. Painted colours, supports and settings are kept. |
-| Any `.stl` | The model with the pockets cut in, and the height where your slicer has to pause. |
+| An `.stl`, or a `.3mf` from a CAD program | The same model with the pockets cut in, and the height where your slicer has to pause. A `.3mf` keeps its names, colours and pieces. |
 | A model that already has closed pockets | Just the pause at the right layer, and what fits inside. |
 
 ### Inserts
@@ -70,14 +70,14 @@ Ten small objects, ready to print with their inserts in place. The five keychain
 
 Open **https://inlayer.punktomato.com/**. It needs Chrome or Edge 117, Firefox 121, Safari 17.4, or later versions.
 
-1. **Prepare the model.** In Bambu Studio set the orientation, layer height, colours and supports, then save the project. With an `.stl`, type your layer height in Inlayer.
+1. **Prepare the model.** In Bambu Studio set the orientation, layer height, colours and supports, then save the project. With a model from a CAD program, type your layer height in Inlayer.
 2. **Place the inserts** and download the result.
 3. **Slice it** and check the preview: the pockets must be empty and the pauses in place.
 4. **Print.** When the printer pauses, put the insert in flat, then resume.
 
 ### On your computer
 
-The local version can also open the result in Bambu Studio and check its G-code with a test slice. You need [Node.js](https://nodejs.org/) 20.11 or later. There is nothing to install.
+The local version can also open the result in Bambu Studio and check its G-code. You need [Node.js](https://nodejs.org/) 20.11 or later. There is nothing to install.
 
 ```bash
 npm start
@@ -91,7 +91,7 @@ Then open http://localhost:4177. Projects opened in Bambu Studio are saved in th
 - **Fix it in place.** On printers with a moving bed a loose insert can shift: use its adhesive or a drop of glue.
 - **NFC tags** read best through 1 or 2 mm of plastic. Avoid filaments with metal or carbon, and try the tag with your phone before resuming.
 - **Magnets** can jump onto the metal parts of the print head, and heat can weaken them. An open pocket avoids both. In a closed one, keep them low, where the plate helps hold them, glue them down and stay until two layers cover them. Strong ones can damage a magnetic bed. They are dangerous if swallowed: keep them away from children.
-- **Fit.** NFC tags have been tested on real prints. The gaps for magnets follow [MakerWorld's guide](https://forum.bambulab.com/t/perfect-flush-magnet-fit/205491), those for nuts are a starting point. Measure your insert, because real sizes vary, and adjust the gaps under *Clearance and screw hole*.
+- **Fit.** The gaps for magnets follow [MakerWorld's guide](https://forum.bambulab.com/t/perfect-flush-magnet-fit/205491), those for nuts are a starting point. Measure your insert, because real sizes vary, and adjust the gaps under *Clearance and screw hole*.
 
 <details>
 <summary><b>Keyboard shortcuts</b></summary>
@@ -110,13 +110,15 @@ With the 3D view selected:
 ## Limits
 
 - Inserts lie flat, parallel to the bed.
-- Closed pockets need a pause, so they do not work with "By object" printing, variable layer height or a raft. Open pockets do.
-- In an `.stl`, a pocket cannot go where several bodies overlap, and one open at the top needs a flat surface. Keep supports out of the pockets yourself.
-- `.3mf` support is for Bambu Studio projects. Files for other slicers go through `.stl`, which has only been tested by importing into Bambu Studio.
+- Closed pockets need a pause, so they do not work with "By object" printing or a raft. Open pockets do.
+- With variable layer height, closed pockets work below the first change, for all the objects of the plate.
+- In a model from a CAD program, a pocket cannot go where several bodies overlap, and one open at the top needs a flat surface. Keep supports out of the pockets yourself.
+- Pauses are only added to Bambu Studio projects. For other slicers, add the pause at the height that Inlayer gives you.
+- A `.3mf` that uses the same piece more than once, or a PrusaSlicer project with modifiers, has to go through Bambu Studio or an `.stl`.
 
 ## How it works
 
-For every point of a fine grid, Inlayer stores the stretches of height where the model is solid. Measuring the plastic around an insert is then quick enough to follow the pointer.
+Inlayer maps where the model is solid, so it can measure the plastic around an insert while you move it.
 
 ```mermaid
 flowchart LR
@@ -124,27 +126,10 @@ flowchart LR
   M --> P["Pocket<br>snapped to the layers"]
   P --> C["Checks<br>walls, floor, roof"]
   P --> E3["Project<br>negative part, support blocker, pause"]
-  P --> ES["STL<br>inner shell"]
+  P --> ES["STL or model<br>inner shell"]
 ```
 
 In a project the pocket is a negative part, so the original meshes are never rewritten and painted colours survive. A support blocker keeps supports out, and pauses are added next to any existing colour changes.
-
-It is plain JavaScript with [three.js](https://threejs.org/) for the 3D view, and there is no build step: `public/` is the website.
-
-```
-public/js/
-  core/   projects, STL files, shapes, measuring and placement. No browser code
-  ui/     3D view, panel, cross-section and examples
-  i18n/   en.js, it.js
-server/   local version: opens Bambu Studio and checks the G-code
-test/     unit tests, and slices made with Bambu Studio
-```
-
-```bash
-npm test
-```
-
-If Bambu Studio is installed, the tests also slice more than thirty cases and check in the G-code that pockets are empty and pauses are in place.
 
 ## Contributing
 

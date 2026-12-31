@@ -36,7 +36,7 @@ Funziona tutto nel browser. Non serve un account e non si carica nulla: i modell
 | Apri | Ottieni |
 |---|---|
 | Un progetto di Bambu Studio (`.3mf`) | Lo stesso progetto con incavi e pause già inseriti. Colori dipinti, supporti e impostazioni restano. |
-| Un `.stl` qualsiasi | Il modello con gli incavi e la quota a cui il tuo slicer deve mettere la pausa. |
+| Un `.stl`, o un `.3mf` di un programma CAD | Lo stesso modello con gli incavi e la quota a cui il tuo slicer deve mettere la pausa. Un `.3mf` mantiene nomi, colori e pezzi. |
 | Un modello che ha già degli incavi chiusi | Solo la pausa al layer giusto, e cosa ci sta dentro. |
 
 ### Inserti
@@ -70,14 +70,14 @@ Dieci piccoli oggetti pronti da stampare, con gli inserti già al loro posto. I 
 
 Apri **https://inlayer.punktomato.com/**. Serve Chrome o Edge 117, Firefox 121, Safari 17.4, o versioni successive.
 
-1. **Prepara il modello.** In Bambu Studio imposta orientamento, altezza layer, colori e supporti, poi salva il progetto. Con un `.stl` scrivi l'altezza layer in Inlayer.
+1. **Prepara il modello.** In Bambu Studio imposta orientamento, altezza layer, colori e supporti, poi salva il progetto. Con un modello di un programma CAD scrivi l'altezza layer in Inlayer.
 2. **Posiziona gli inserti** e scarica il risultato.
 3. **Affettalo** e controlla l'anteprima: gli incavi devono essere vuoti e le pause al loro posto.
 4. **Stampa.** Quando la stampante si ferma, metti l'inserto ben piatto e riprendi.
 
 ### Sul tuo computer
 
-La versione locale può anche aprire il risultato in Bambu Studio e controllarne il G-code con un'affettatura di prova. Serve [Node.js](https://nodejs.org/) 20.11 o successivo. Non c'è nulla da installare.
+La versione locale può anche aprire il risultato in Bambu Studio e controllarne il G-code. Serve [Node.js](https://nodejs.org/) 20.11 o successivo. Non c'è nulla da installare.
 
 ```bash
 npm start
@@ -91,7 +91,7 @@ Poi apri http://localhost:4177. I progetti aperti in Bambu Studio vengono salvat
 - **Fissalo.** Nelle stampanti con il piatto mobile un inserto libero può spostarsi: usa il suo adesivo o una goccia di colla.
 - **I tag NFC** si leggono meglio attraverso 1 o 2 mm di plastica. Evita i filamenti con metallo o carbonio, e prova il tag con il telefono prima di riprendere.
 - **I magneti** possono attaccarsi alle parti metalliche della testina, e il calore può indebolirli. Un incavo aperto evita entrambi i problemi. In uno chiuso tienili in basso, dove il piatto aiuta a trattenerli, incollali e resta lì finché due layer non li coprono. Quelli forti possono rovinare un piatto magnetico. Sono pericolosi se ingoiati: tienili lontano dai bambini.
-- **Gioco.** I tag NFC sono stati provati su stampe reali. Per i magneti seguono la [guida di MakerWorld](https://forum.bambulab.com/t/perfect-flush-magnet-fit/205491), per i dadi sono un punto di partenza. Misura l'inserto, perché le dimensioni reali variano, e regola i valori in *Gioco e foro per la vite*.
+- **Gioco.** I valori per i magneti seguono la [guida di MakerWorld](https://forum.bambulab.com/t/perfect-flush-magnet-fit/205491), quelli per i dadi sono un punto di partenza. Misura l'inserto, perché le dimensioni reali variano, e regola i valori in *Gioco e foro per la vite*.
 
 <details>
 <summary><b>Scorciatoie da tastiera</b></summary>
@@ -110,13 +110,15 @@ Con la vista 3D selezionata:
 ## Limiti
 
 - Gli inserti stanno sdraiati, paralleli al piatto.
-- Gli incavi chiusi richiedono una pausa, quindi non funzionano con la stampa "Per oggetto", l'altezza layer variabile o un raft. Quelli aperti sì.
-- In un `.stl` un incavo non può stare dove si sovrappongono più corpi, e quello aperto sopra richiede una superficie piana. I supporti vanno tenuti fuori dagli incavi a mano.
-- Il supporto ai `.3mf` riguarda i progetti di Bambu Studio. Per gli altri slicer si passa dall'`.stl`, provato finora solo importandolo in Bambu Studio.
+- Gli incavi chiusi richiedono una pausa, quindi non funzionano con la stampa "Per oggetto" o un raft. Quelli aperti sì.
+- Con l'altezza layer variabile, gli incavi chiusi funzionano sotto il primo cambio, per tutti gli oggetti del piatto.
+- In un modello di un programma CAD un incavo non può stare dove si sovrappongono più corpi, e quello aperto sopra richiede una superficie piana. I supporti vanno tenuti fuori dagli incavi a mano.
+- Le pause vengono inserite solo nei progetti di Bambu Studio. Per gli altri slicer aggiungi la pausa alla quota indicata da Inlayer.
+- Un `.3mf` che usa lo stesso pezzo più volte, o un progetto di PrusaSlicer con modificatori, deve passare da Bambu Studio o da un `.stl`.
 
 ## Come funziona
 
-Per ogni punto di una griglia fitta, Inlayer memorizza i tratti di altezza in cui il modello è pieno. Misurare la plastica intorno a un inserto diventa così abbastanza veloce da seguire il puntatore.
+Inlayer ricostruisce dove il modello è pieno, così può misurare la plastica intorno a un inserto mentre lo sposti.
 
 ```mermaid
 flowchart LR
@@ -124,27 +126,10 @@ flowchart LR
   M --> P["Incavo<br>agganciato ai layer"]
   P --> C["Controlli<br>pareti, fondo, soffitto"]
   P --> E3["Progetto<br>parte negativa, blocco supporti, pausa"]
-  P --> ES["STL<br>guscio interno"]
+  P --> ES["STL o modello<br>guscio interno"]
 ```
 
 In un progetto l'incavo è una parte negativa: le mesh originali non vengono mai riscritte e i colori dipinti si conservano. Un blocco supporti tiene fuori i supporti, e le pause si aggiungono agli eventuali cambi colore.
-
-È JavaScript semplice, con [three.js](https://threejs.org/) per la vista 3D e senza fase di build: `public/` è il sito.
-
-```
-public/js/
-  core/   progetti, file STL, forme, misure e posizionamento. Senza codice del browser
-  ui/     vista 3D, pannello, sezione ed esempi
-  i18n/   en.js, it.js
-server/   versione locale: apre Bambu Studio e controlla il G-code
-test/     test unitari e affettature fatte con Bambu Studio
-```
-
-```bash
-npm test
-```
-
-Se Bambu Studio è installato, i test affettano anche più di trenta casi e controllano nel G-code che gli incavi siano vuoti e le pause al loro posto.
 
 ## Contribuire
 

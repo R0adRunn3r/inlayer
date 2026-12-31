@@ -8,7 +8,7 @@ export default {
   'home.3mf':
     'Dai progetti <b>.3mf</b> di Bambu Studio ottieni lo stesso progetto con incavi e pause già inseriti. Colori, supporti e impostazioni restano.',
   'home.stl':
-    'Dai modelli <b>.stl</b> ottieni il modello con gli incavi e la quota a cui il tuo slicer deve mettere la pausa.',
+    'Dai modelli <b>.stl</b> e <b>.3mf</b> dei programmi CAD ottieni il modello con gli incavi e la quota a cui il tuo slicer deve mettere la pausa.',
   'home.private': 'Funziona tutto nel browser. I tuoi file non vengono mai caricati online.',
   'home.source': 'Codice sorgente su GitHub',
   'home.feedback': 'Segnala un errore o proponi un’idea',
@@ -37,10 +37,10 @@ export default {
     'Sì. Il modo più sicuro è un incavo aperto: incolli il magnete a stampa finita. In un incavo chiuso si inserisce durante la pausa, e può attaccarsi alle parti metalliche della testina. Controlla la polarità, incollalo, aspetta che la colla faccia presa e resta lì finché due layer non lo coprono. I magneti sono pericolosi se ingoiati: tienili lontano dai bambini.',
   'faq.pause': 'Il mio modello ha già l’incavo. Posso aggiungere solo la pausa?',
   'faq.pauseAnswer':
-    'Sì. Quando apri un modello, Inlayer cerca gli incavi chiusi, li misura e suggerisce cosa ci sta. Con un clic aggiunge la pausa al layer giusto. Per un STL ti dice il layer.',
+    'Sì. Quando apri un modello, Inlayer cerca gli incavi chiusi, li misura e suggerisce cosa ci sta. Con un clic aggiunge la pausa al layer giusto. Per gli STL e i modelli CAD ti dice il layer.',
   'faq.slicers': 'Funziona con OrcaSlicer, PrusaSlicer o Cura?',
   'faq.slicersAnswer':
-    'Sì, con i file STL. Inlayer crea l’incavo e ti dice la quota, e tu aggiungi la pausa nel tuo slicer. Controlla in anteprima che l’incavo sia vuoto, perché uno slicer può riempire i vuoti chiusi. Le pause vengono inserite in automatico solo nei progetti di Bambu Studio.',
+    'Sì, con i file STL o con un 3MF del tuo programma CAD. Inlayer crea l’incavo e ti dice la quota, e tu aggiungi la pausa nel tuo slicer. Controlla in anteprima che l’incavo sia vuoto, perché uno slicer può riempire i vuoti chiusi. Le pause vengono inserite in automatico solo nei progetti di Bambu Studio.',
   'faq.printers': 'Quali stampanti 3D posso usare?',
   'faq.printersAnswer':
     'Qualsiasi stampante che sappia fermarsi a un certo layer. I progetti di Bambu Studio usano la pausa della stampante per cui sono stati salvati. Gli incavi aperti non richiedono pause, quindi vanno bene su tutte.',
@@ -83,6 +83,7 @@ export default {
   'file.open': 'Apri un altro',
   'file.home': 'Inizio',
   'file.object': 'Oggetto',
+  'file.unnamed': 'Pezzo {number}',
   'file.copies': '{name} ({count} copie)',
   'file.sameInserts': 'Questo oggetto ha {count} copie: ricevono tutte gli stessi inserti.',
 
@@ -99,6 +100,8 @@ export default {
   'layers.height': 'Altezza layer',
   'layers.first': 'Primo layer',
   'layers.hint': 'Affetta con questi stessi valori, altrimenti la pausa cade alla quota sbagliata.',
+  'layers.noSettings':
+    'Questo file non ha le impostazioni di Bambu Studio, quindi la pausa la aggiungi tu nel tuo slicer. Per averla già pronta, aprilo in Bambu Studio, salvalo come progetto e usa quello.',
   'layers.turnX': 'Gira attorno a X',
   'layers.turnY': 'Gira attorno a Y',
 
@@ -186,6 +189,7 @@ export default {
   'fit.noWall': 'Non ci sta: la parete laterale è troppo sottile',
   'fit.noFloor': 'Non ci sta: sotto resta troppo poca plastica',
   'fit.noRoof': 'Non ci sta: sopra resta troppo poca plastica',
+  'fit.layerChange': 'Non ci sta: qui i layer cambiano altezza, e la pausa cadrebbe nel punto sbagliato',
   'fit.nearMetal': 'Ci sta, ma il metallo a meno di 10 mm può impedire la lettura del tag',
   'fit.thinWall': 'Ci sta, ma la parete laterale è sottile',
   'fit.thinFloor': 'Ci sta, ma sotto resta poca plastica',
@@ -233,6 +237,7 @@ export default {
   'action.download': 'Scarica',
   'action.downloadProject': 'Scarica il progetto',
   'action.downloadStl': 'Scarica l’STL',
+  'action.downloadModel': 'Scarica il modello',
   'action.working': 'Un momento…',
   'action.fixFirst': 'Prima sistema o rimuovi gli inserti segnati in rosso.',
   'action.fixFirstOn': 'Prima sistema o rimuovi gli inserti segnati in rosso: {plates}.',
@@ -257,19 +262,26 @@ export default {
 
   'limit.byObject':
     'Questo progetto stampa “Per oggetto”, dove le pause non funzionano. Puoi creare solo incavi aperti, a meno di passare a “Per layer” in Bambu Studio.',
+  'limit.layerChange':
+    'A {from} mm di altezza i layer di “{object}” passano da {layer} a {height} mm. Su questo piatto gli incavi chiusi devono stare più in basso.',
   'limit.variableLayers':
-    'Questo progetto usa l’altezza layer variabile. Puoi creare solo incavi aperti, a meno di reimpostarla in Bambu Studio.',
+    'A {from} mm di altezza i layer di “{object}” passano da {layer} a {height} mm. Su questo piatto puoi creare solo incavi aperti, a meno di reimpostare i layer in Bambu Studio.',
+  'limit.unknownLayers':
+    'Non è stato possibile leggere le altezze layer di questo progetto. Puoi creare solo incavi aperti, a meno di reimpostarle in Bambu Studio.',
   'limit.raft': 'Questo modello si stampa su un raft. Puoi creare solo incavi aperti sopra.',
   'limit.offPlate': 'Questo oggetto non è su un piatto. Spostalo su un piatto in Bambu Studio e risalva.',
   'limit.oldFormat': 'Questo progetto è in un formato vecchio. Aprilo in Bambu Studio e risalvalo.',
+  'limit.sharedMesh':
+    'Questo pezzo compare più volte nel file, quindi un incavo finirebbe in ogni copia. Aprilo in Bambu Studio e salvalo come progetto, oppure esporta questo pezzo come STL.',
+  'limit.prusaVolumes':
+    'Questo progetto di PrusaSlicer ha modificatori o più volumi in un oggetto. Esporta il modello come STL e usa quello.',
   'limit.floating': 'Questo oggetto non tocca il piatto. Appoggialo in Bambu Studio e risalva.',
 
-  'error.fileType': 'Apri un progetto di Bambu Studio (.3mf) o un file .stl.',
+  'error.fileType': 'Apri un file .3mf o .stl.',
   'error.unreadable': 'Non è stato possibile leggere questo file. Se è un progetto, risalvalo in Bambu Studio.',
   'error.zip': 'Non è stato possibile aprire questo file: non è un .3mf valido.',
   'error.noModel': 'In questo .3mf non c’è nessun modello.',
-  'error.notProject':
-    'Questo .3mf non è un progetto di Bambu Studio. Aprilo in Bambu Studio, scegli stampante e filamento e salvalo come progetto.',
+  'error.severalBodies': 'L’incavo attraverserebbe due corpi del modello. Sposta l’inserto dentro uno solo.',
   'error.nothingToEdit':
     'In questo file non c’è nulla da modificare. Se è già affettato (.gcode.3mf), apri il progetto originale.',
   'error.missingFile': 'Il progetto è incompleto: manca {file}.',

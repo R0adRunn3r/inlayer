@@ -199,7 +199,7 @@ export class Viewer {
     for (const { material, userData } of this.#models.children) {
       const own = userData.instance === this.#instance;
       if (userData.isCut) material.opacity = 0.35;
-      else material.opacity = own ? opacity : Math.min(opacity, 0.25);
+      else material.opacity = own ? opacity : Math.min(opacity, 0.35);
     }
     this.#invalidate();
   }

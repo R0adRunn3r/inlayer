@@ -1,11 +1,10 @@
+import { layOut } from './bed.js';
 import { UserError } from './errors.js';
-import { boundsOf, placedVolumes } from './material.js';
 import { IDENTITY, transformPoint } from './matrix.js';
 import { carveProblem } from './measure.js';
 import { pauseLayers } from './pocket.js';
 import { prism } from './shapes.js';
 
-const BED = 180;
 const HEADER = 84;
 const FACE = 50;
 
@@ -37,28 +36,20 @@ export function readStl(bytes, name, { layer = 0.2, firstLayer = 0.2 } = {}) {
     objects: new Map([['1', { id: '1', name, settings: {}, volumes, hasComponents: true }]]),
     instances: [{ objectId: '1', copy: 0, transform: IDENTITY, plate: 1 }],
     plates: [{ id: 1, name: '' }],
-    settings: { layer, firstLayer, raft: 0, sequence: 'by layer', colours: ['#9fb0ad'], bed: [BED, BED] },
+    settings: { layer, firstLayer, raft: 0, sequence: 'by layer', colours: ['#9fb0ad'] },
   };
-  placeOnBed(project);
+  layOut(project);
   return project;
 }
 
-function placeOnBed(project) {
-  const [instance] = project.instances;
-  const rotation = instance.transform.slice(0, 9);
-  instance.transform = [...rotation, 0, 0, 0];
-  const bounds = boundsOf(placedVolumes(project, instance, 'normal_part'));
-  const centre = (axis) => BED / 2 - (bounds[axis] + bounds[axis + 3]) / 2;
-  instance.transform = [...rotation, centre(0), centre(1), -bounds[2]];
-}
-
-export function turnModel(project, axis) {
-  const [instance] = project.instances;
-  const { transform } = instance;
-  const turn = axis === 'x' ? (x, y, z) => [x, -z, y] : (x, y, z) => [z, y, -x];
-  const rotation = [0, 3, 6].flatMap((row) => turn(...transform.slice(row, row + 3)));
-  instance.transform = [...rotation, 0, 0, 0];
-  placeOnBed(project);
+/** The walls of a pocket where it stands, facing inwards. */
+export function pocketShell(pocket) {
+  const top = pocket.mode === 'top' ? pocket.surface.max : pocket.z1;
+  const { vertices, triangles } = prism(pocket.footprint.points, pocket.z0, top, pocket.bore);
+  return {
+    vertices: vertices.map(([x, y, z]) => [x + pocket.x, y + pocket.y, z]),
+    triangles: triangles.map(([a, b, c]) => [a, c, b]),
+  };
 }
 
 /** Cuts pockets into an STL by adding their walls as inward-facing shells. Those of the model stay as they are. */
@@ -69,11 +60,10 @@ export function carveStl(project, material, entries) {
   const shells = added.map(({ pocket }) => {
     const problem = carveProblem(material, pocket);
     if (problem) throw new UserError(problem);
-    const top = pocket.mode === 'top' ? pocket.surface.max : pocket.z1;
-    return { pocket, mesh: prism(pocket.footprint.points, pocket.z0, top, pocket.bore) };
+    return pocketShell(pocket);
   });
 
-  const faces = positions.length / 9 + shells.reduce((sum, { mesh }) => sum + mesh.triangles.length, 0);
+  const faces = positions.length / 9 + shells.reduce((sum, { triangles }) => sum + triangles.length, 0);
   const bytes = new Uint8Array(HEADER + faces * FACE);
   const view = new DataView(bytes.buffer);
   view.setUint32(80, faces, true);
@@ -90,9 +80,8 @@ export function carveStl(project, material, entries) {
   for (let i = 0; i < positions.length; i += 9) {
     writeFace(...[0, 3, 6].map((v) => transformPoint(transform, ...positions.subarray(i + v, i + v + 3))));
   }
-  for (const { pocket, mesh } of shells) {
-    const placed = mesh.vertices.map(([x, y, z]) => [x + pocket.x, y + pocket.y, z]);
-    for (const [a, b, c] of mesh.triangles) writeFace(placed[a], placed[c], placed[b]);
+  for (const { vertices, triangles } of shells) {
+    for (const face of triangles) writeFace(...face.map((i) => vertices[i]));
   }
   return { bytes, pauses: pauseLayers(entries) };
 }

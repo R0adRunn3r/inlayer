@@ -1,14 +1,16 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from '../public/vendor/fflate.js';
+import { turnObject } from '../public/js/core/bed.js';
 import { fillCavity, findCavities } from '../public/js/core/cavities.js';
 import { embedInserts } from '../public/js/core/embed.js';
 import { buildMaterial } from '../public/js/core/material.js';
 import { findSpot } from '../public/js/core/placement.js';
+import { carveModel } from '../public/js/core/model.js';
 import { pocketNeeds, resolvePocket, reviewInsert } from '../public/js/core/pocket.js';
 import { layerGrid, plateOrigin, readProject } from '../public/js/core/project.js';
 import { footprint, prism } from '../public/js/core/shapes.js';
-import { carveStl, readStl, turnModel } from '../public/js/core/stl.js';
+import { carveStl, readStl } from '../public/js/core/stl.js';
 import { Workspace } from '../public/js/core/workspace.js';
 import { findBambu } from '../server/bambu.js';
 
@@ -87,6 +89,53 @@ export function onTwoPlates(archive) {
   });
 }
 
+/** Layer heights by range, as Bambu Studio writes them even when a range changes only walls or infill. */
+export function heightRanges(number, ranges) {
+  const option = (key, value) => `<option opt_key="${key}">${value}</option>`;
+  const list = ranges.map(
+    ([from, to, height]) =>
+      `<range min_z="${from}" max_z="${to}">${option('wall_loops', 3)}${option('layer_height', height)}</range>`,
+  );
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<objects><object id="${number}">${list.join('')}</object></objects>`;
+  return { 'Metadata/layer_config_ranges.xml': xml };
+}
+
+export const heightProfile = (number, points) => ({
+  'Metadata/layer_heights_profile.txt': `object_id=${number}|${points.flat().join(';')}\n`,
+});
+
+/**
+ * A 3MF as CAD programs export it, without printer settings. `meshes` has the faces of each mesh by id, and `extra`
+ * more objects or files. Sizes are in the given unit.
+ */
+export function modelArchive({ meshes, unit = 'millimeter', items, objects = '', files = {} }) {
+  const meshXml = (faces) => {
+    const points = faces.flat().map(([x, y, z]) => `<vertex x="${x}" y="${y}" z="${z}"/>`);
+    const triangles = faces.map((_, i) => `<triangle v1="${i * 3}" v2="${i * 3 + 1}" v3="${i * 3 + 2}" pid="9"/>`);
+    return `<mesh><vertices>${points.join('')}</vertices><triangles>${triangles.join('')}</triangles></mesh>`;
+  };
+  const list = Object.entries(meshes).map(
+    ([id, faces]) => `<object id="${id}" name="part ${id}" type="model">${meshXml(faces)}</object>`,
+  );
+  const build = items.map(({ id, transform }) =>
+    transform ? `<item objectid="${id}" transform="${transform}"/>` : `<item objectid="${id}"/>`,
+  );
+  const model =
+    `<?xml version="1.0"?>\n<model unit="${unit}" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">` +
+    `<resources><basematerials id="9"><base name="red" displaycolor="#FF0000"/></basematerials>${list.join('')}${objects}` +
+    `</resources><build>${build.join('')}</build></model>`;
+  const types =
+    '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>';
+  const relations =
+    '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>' +
+    '</Relationships>';
+  const all = { '[Content_Types].xml': types, '_rels/.rels': relations, '3D/3dmodel.model': model, ...files };
+  return zipSync(Object.fromEntries(Object.entries(all).map(([name, text]) => [name, strToU8(text)])));
+}
+
 /** Places inserts in a project. Those without a position look for one, starting from the side in `from`. */
 export function place(project, inserts, { instance: index = 0 } = {}) {
   const instance = project.instances[index];
@@ -147,6 +196,7 @@ export function addTo(workspace, instance, insert) {
 }
 
 export function saveWorkspace(workspace) {
+  if (workspace.project.kind === 'model') return carveModel(workspace.project, workspace.groups());
   const named = ({ insert, ...entry }, i) => ({ ...entry, insert, name: `${insert.preset} ${i}` });
   return embedInserts(
     workspace.project,
@@ -172,7 +222,7 @@ export const addPauses = (archive) =>
 
 export function carve(bytes, inserts, { layer = 0.2, turns = [] } = {}) {
   const project = readStl(bytes, 'part.stl', { layer });
-  for (const axis of turns) turnModel(project, axis);
+  for (const axis of turns) turnObject(project, project.instances[0], axis);
   const placed = place(project, inserts);
   if (!placed.entries) return placed;
   const targets = checkTargets(placed.entries, placed.grid, [0, 0]);

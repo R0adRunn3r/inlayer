@@ -88,6 +88,7 @@ export function reviewInsert(entry, entries, material, grid) {
 
   const checks = [
     ['bad', 'fit.outside', size.outside > 0.98],
+    ['bad', 'fit.layerChange', pocket.pauseLayer > grid.lastPause],
     ['bad', 'fit.breaksOut', size.outside > 0],
     ['bad', 'fit.noWall', size.wall < MIN_WALL],
     ['bad', 'fit.noFloor', hasFloor && size.below < thinnest],
@@ -108,7 +109,7 @@ export function reviewInsert(entry, entries, material, grid) {
 }
 
 export const highestFloor = (insert, grid, material) =>
-  Math.max(2, layerCount(material, grid) - pocketNeeds(insert, grid).layers - 2);
+  Math.max(2, Math.min(layerCount(material, grid) - 2, grid.lastPause - 1) - pocketNeeds(insert, grid).layers);
 
 export const pauseLayers = (entries) =>
   [...new Set(entries.map(({ pocket }) => pocket.pauseLayer).filter(Boolean))].sort((a, b) => a - b);

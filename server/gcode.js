@@ -25,7 +25,13 @@ function readMove(command, from, to, { I = 0, J = 0 }) {
   };
 }
 
-/** Filament extruded inside each pocket, the layers it spans, whether the next layer covers it, and the pauses. */
+/** How close to a pocket filament must be to belong to the same object, in mm. */
+const NEARBY = 1;
+
+/**
+ * Filament extruded inside each pocket, the layers it spans, whether the next layer covers it, and the pauses.
+ * The next layer is the first one printed around the pocket: other objects may have layers in between.
+ */
 export function analyseGcode(text, targets) {
   const pockets = targets.map((target) => {
     const { distance, outerRadius } = footprint({ ...target, clearance: target.sideGap });
@@ -33,7 +39,7 @@ export function analyseGcode(text, targets) {
     return {
       ...target,
       distance,
-      range: outerRadius + 0.5,
+      range: outerRadius + NEARBY,
       seen,
       coverZ: null,
       filament: 0,
@@ -53,7 +59,6 @@ export function analyseGcode(text, targets) {
       layer++;
       for (const pocket of pockets) {
         if (z > pocket.z0 + 0.01 && z < pocket.z1 + 0.01) pocket.seen.add(z);
-        else if (z > pocket.z1) pocket.coverZ ??= z;
       }
       continue;
     }
@@ -79,17 +84,21 @@ export function analyseGcode(text, targets) {
 
 function trackMove(pocket, { length, bounds, at }, extruded, z) {
   const inPocket = pocket.seen.has(z);
-  if (!inPocket && z !== pocket.coverZ) return;
+  const isAbove = z > pocket.z1 + 0.01 && (pocket.coverZ === null || pocket.coverZ === z);
+  if (!inPocket && !isAbove) return;
   const { x, y, range } = pocket;
   if (bounds[0] > x + range || bounds[2] < x - range || bounds[1] > y + range || bounds[3] < y - range) return;
   const steps = Math.min(400, Math.max(4, Math.ceil(length / 0.4)));
   let inside = 0;
+  let nearest = Infinity;
   for (let i = 0; i <= steps; i++) {
     const [px, py] = at(i / steps);
     const distance = pocket.distance(px - x, py - y);
-    if (inPocket) pocket.nearest = Math.min(pocket.nearest, distance);
+    nearest = Math.min(nearest, distance);
     if (distance < -0.05) inside++;
   }
+  if (inPocket) pocket.nearest = Math.min(pocket.nearest, nearest);
+  else if (nearest < NEARBY) pocket.coverZ = z;
   if (!inside) return;
   if (inPocket) pocket.filament += (extruded * inside) / (steps + 1);
   else pocket.covered = true;

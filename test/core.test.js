@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { turnObject } from '../public/js/core/bed.js';
 import { fillCavity, fitsCavity } from '../public/js/core/cavities.js';
-import { buildMaterial } from '../public/js/core/material.js';
+import { boundsOf, buildMaterial, placedVolumes } from '../public/js/core/material.js';
 import { invert, multiply, transformPoint } from '../public/js/core/matrix.js';
 import { measure } from '../public/js/core/measure.js';
 import { nearestSpot } from '../public/js/core/placement.js';
@@ -9,7 +10,7 @@ import { pocketNeeds, resolvePocket } from '../public/js/core/pocket.js';
 import { changeMode, createInsert, PRESETS } from '../public/js/core/presets.js';
 import { layerGrid, pauseHeights, readProject, restrictions } from '../public/js/core/project.js';
 import { footprint, prism } from '../public/js/core/shapes.js';
-import { readStl, turnModel } from '../public/js/core/stl.js';
+import { readStl } from '../public/js/core/stl.js';
 import {
   addPauses,
   addTo,
@@ -22,6 +23,9 @@ import {
   embed,
   fileText,
   fixture,
+  heightProfile,
+  heightRanges,
+  modelArchive,
   onTwoPlates,
   openWorkspace,
   place,
@@ -226,7 +230,7 @@ test('refuses closed pockets where a pause cannot work, but allows open ones', (
   const cases = {
     'limit.byObject': { settings: { print_sequence: 'by object' } },
     'limit.raft': { settings: { raft_layers: '3' } },
-    'limit.variableLayers': { add: { 'Metadata/layer_heights_profile.txt': 'object_id=1|0;0.2;0.2;0.2' } },
+    'limit.variableLayers': { add: heightRanges(1, [[0.5, 3, 0.12]]) },
   };
   for (const [key, change] of Object.entries(cases)) {
     const archive = edit(fixture('mini'), change);
@@ -235,9 +239,120 @@ test('refuses closed pockets where a pause cannot work, but allows open ones', (
       restrictions(project, project.instances[0]).map((limit) => limit.key),
       [key],
     );
-    assert.throws(() => embed(archive, {}), { key });
+    assert.throws(() => embed(archive, { x: 90, y: 90, floorLayer: 3 }), { key });
     assert.ok(embed(archive, { w: 6, h: 2, mode: 'top' }).bytes);
   }
+});
+
+test('ranges and profiles only count where the layer height changes', () => {
+  const lastPause = (add, settings) => {
+    const project = readProject(edit(fixture('mini'), { add, settings }));
+    return layerGrid(project, project.instances[0]).lastPause;
+  };
+  const free = Infinity;
+  assert.equal(lastPause(heightRanges(1, [[0, 114, 0.2]])), free);
+  assert.equal(
+    lastPause(
+      heightRanges(1, [
+        [0.7, 1.5, 0.2],
+        [1.5, 9.3, 0.2],
+      ]),
+    ),
+    free,
+  );
+  assert.equal(
+    lastPause(
+      heightProfile(1, [
+        [0, 0.2],
+        [5, 0.2],
+        [37.5, 0.2],
+      ]),
+    ),
+    free,
+  );
+  // The first layer can be higher than the others.
+  const first = { initial_layer_print_height: '0.28' };
+  assert.equal(
+    lastPause(
+      heightProfile(1, [
+        [0, 0.28],
+        [0.28, 0.28],
+        [0.28, 0.2],
+        [37.5, 0.2],
+      ]),
+      first,
+    ),
+    free,
+  );
+  assert.equal(
+    lastPause(
+      heightProfile(1, [
+        [0, 0.28],
+        [0.28, 0.28],
+        [37.5, 0.2],
+      ]),
+      first,
+    ),
+    1,
+  );
+
+  assert.equal(lastPause(heightRanges(1, [[2.8, 6, 0.12]])), 14);
+  assert.equal(lastPause(heightRanges(1, [[2.7, 6, 0.12]])), 13);
+  // Between two points the height changes little by little.
+  assert.equal(
+    lastPause(
+      heightProfile(1, [
+        [0, 0.2],
+        [5, 0.2],
+        [8, 0.1],
+        [37.5, 0.1],
+      ]),
+    ),
+    25,
+  );
+  assert.equal(lastPause(heightRanges(1, [[5, 9, 'thin']])), 0);
+  assert.equal(lastPause(heightRanges(7, [[5, 9, 0.12]])), 25);
+});
+
+test('a layer change limits its plate, up to where it starts', () => {
+  const change = heightRanges(2, [[3, 5, 0.12]]);
+  const limits = (archive) => {
+    const project = readProject(archive);
+    return Object.fromEntries(project.instances.map((item) => [item.objectId, layerGrid(project, item).lastPause]));
+  };
+  // The second object printed is on the second plate, with the third one.
+  assert.deepEqual(limits(edit(fixture('two-plates'), { add: change })), { 2: Infinity, 4: 15, 6: 15 });
+  const reversed = (xml) => {
+    const items = xml.match(/<item [^>]*\/>/g).reverse();
+    return xml.replace(/<item [^>]*\/>/g, () => items.shift());
+  };
+  const other = heightRanges(3, [[3, 5, 0.12]]);
+  assert.deepEqual(limits(edit(fixture('two-plates'), { add: other, model: reversed })), {
+    2: 15,
+    4: Infinity,
+    6: Infinity,
+  });
+});
+
+test('closed pockets stay below the first layer change', () => {
+  const archive = edit(fixture('mini'), { add: heightRanges(1, [[5, 9, 0.12]]) });
+  const workspace = openWorkspace(archive);
+  const [{ scene }] = workspace.objectsOn(1);
+  assert.deepEqual(scene.allowedModes, ['closed', 'bottom', 'top']);
+  assert.deepEqual(
+    scene.limits.map(({ key, change }) => [key, change.from, change.height]),
+    [['limit.layerChange', 5, 0.12]],
+  );
+  const tag = createInsert('nfc-25');
+  const highest = place(readProject(archive), { ...tag, from: 'top' }).entries;
+  assert.ok(!highest || highest[0].pocket.pauseLayer <= 25);
+  const entry = addTo(workspace, scene.instance, tag);
+  entry.insert.floorLayer = 60;
+  workspace.review(scene);
+  assert.equal(entry.pocket.pauseLayer, 25);
+  // A pocket forced above the change is refused when saving too.
+  entry.pocket = { ...entry.pocket, pauseLayer: 26 };
+  assert.throws(() => saveWorkspace(workspace), { key: 'fit.layerChange' });
 });
 
 test('rejects files that are not projects', () => {
@@ -250,9 +365,9 @@ test('reads binary and text STL files and puts them on the bed', () => {
     allNear(inspect(readStl(bytes, 'part.stl')).bounds, [70, 72.5, 0, 110, 107.5, 5]);
   }
   const upright = slab(40, 5, 35);
-  turnModel(upright, 'x');
+  turnObject(upright, upright.instances[0], 'x');
   allNear(inspect(upright).bounds, [70, 72.5, 0, 110, 107.5, 5]);
-  turnModel(upright, 'y');
+  turnObject(upright, upright.instances[0], 'y');
   near(inspect(upright).bounds[5], 40);
 });
 
@@ -430,6 +545,179 @@ test('an object has the same inserts in all its copies', () => {
   assert.deepEqual(pauseHeights(readProject(bytes), 1), pauseHeights(readProject(bytes), 2));
   workspace.remove(entry);
   assert.deepEqual(workspace.groups(), []);
+});
+
+const MODEL = '3D/3dmodel.model';
+const sizesOf = (project) =>
+  project.instances.map((instance) => {
+    const bounds = boundsOf(placedVolumes(project, instance, 'normal_part'));
+    return [0, 1, 2].map((axis) => Number((bounds[axis + 3] - bounds[axis]).toFixed(3)));
+  });
+
+test('opens a 3MF without printer settings as a model', () => {
+  const lidAndBase = {
+    meshes: { 1: box(0, 0, 0, 40, 30, 6), 2: box(5, 5, 5, 25, 25, 15) },
+    items: [{ id: 1 }, { id: 2, transform: '1 0 0 0 1 0 0 0 1 100 0 50' }],
+  };
+  const project = readProject(modelArchive(lidAndBase));
+  assert.equal(project.kind, 'model');
+  assert.deepEqual(
+    [...project.objects.values()].map(({ name }) => name),
+    ['part 1', 'part 2'],
+  );
+  assert.deepEqual(sizesOf(project), [
+    [40, 30, 6],
+    [20, 20, 10],
+  ]);
+  const placed = project.instances.map((instance) => boundsOf(placedVolumes(project, instance, 'normal_part')));
+  for (const bounds of placed) near(bounds[2], 0, 1e-4);
+  const [a, b] = placed;
+  assert.ok(a[3] < b[0] || b[3] < a[0] || a[4] < b[1] || b[4] < a[1], 'the pieces overlap');
+
+  const inches = readProject(
+    modelArchive({ meshes: { 1: box(0, 0, 0, 2, 1, 0.5) }, unit: 'inch', items: [{ id: 1 }] }),
+  );
+  assert.deepEqual(sizesOf(inches), [[50.8, 25.4, 12.7]]);
+  assert.throws(() => readProject(modelArchive({ meshes: {}, items: [] })), { key: 'error.noModel' });
+});
+
+test('cuts pockets into the pieces of a model and leaves the rest alone', () => {
+  // A quarter turn, a mirror and inches, with the mesh inside a component.
+  const component =
+    '<object id="3" name="holder"><components><component objectid="1" transform="0 1 0 -1 0 0 0 0 1 3 0 0"/></components></object>';
+  const archive = modelArchive({
+    meshes: { 1: box(0, 0, 0, 2, 1.5, 0.3), 2: box(0, 0, 0, 1, 1, 1) },
+    unit: 'inch',
+    objects: component,
+    items: [{ id: 3, transform: '-1 0 0 0 1 0 0 0 1 0 0 0' }, { id: 2 }],
+  });
+  const workspace = openWorkspace(archive);
+  const [holder, cube] = workspace.project.instances;
+  addTo(workspace, holder, createInsert('nfc-25'));
+  addTo(workspace, cube, createInsert('magnet-6x2', { mode: 'closed' }));
+  const { bytes, pauses } = saveWorkspace(workspace);
+  assert.equal(pauses.length, 2);
+
+  const xml = fileText(bytes, MODEL);
+  assert.match(xml, /unit="millimeter"/);
+  assert.match(xml, /displaycolor="#FF0000"/);
+  const saved = openWorkspace(bytes);
+  assert.deepEqual(sizesOf(saved.project), sizesOf(workspace.project));
+  const found = saved.objectsOn(1).map(({ scene }) => scene.cavities.map((cavity) => fillCavity(cavity).preset));
+  assert.deepEqual(found, [['nfc-25'], ['magnet-6x2']]);
+  for (const { scene } of saved.objectsOn(1)) assert.equal(scene.material.defects, 0);
+});
+
+test('pieces of the same size stay in the order of the file', () => {
+  const meshes = { 1: box(0, 0, 0, 40, 40, 10), 2: box(0, 0, 0, 40.0004, 40, 10), 3: box(0, 0, 0, 60, 40, 10) };
+  const { instances } = readProject(modelArchive({ meshes, items: [{ id: 1 }, { id: 2 }, { id: 3 }] }));
+  const [first, second, largest] = instances.map(({ spot }) => spot);
+  assert.ok(first[1] < second[1] || (first[1] === second[1] && first[0] < second[0]));
+  assert.ok(largest[1] <= first[1]);
+});
+
+test('turning a piece leaves the others in place', () => {
+  const pieces = { meshes: { 1: box(0, 0, 0, 40, 5, 30), 2: box(0, 0, 0, 20, 20, 10) }, items: [{ id: 1 }, { id: 2 }] };
+  const workspace = openWorkspace(modelArchive(pieces));
+  const [plate, cube] = workspace.project.instances;
+  addTo(workspace, cube, createInsert('magnet-6x2', { mode: 'closed' }));
+  const before = [...cube.transform];
+  workspace.turn(workspace.open(plate), 'x');
+  assert.deepEqual(sizesOf(workspace.project)[0], [40, 30, 5]);
+  assert.deepEqual(cube.transform, before);
+  assert.equal(workspace.entries.length, 1);
+});
+
+test('copies of a piece share their pockets only when they stand alike', () => {
+  const copies = (transform) =>
+    openWorkspace(modelArchive({ meshes: { 1: box(0, 0, 0, 60, 40, 30) }, items: [{ id: 1 }, { id: 1, transform }] }));
+  const tilted = copies('1 0 0 0 0 1 0 -1 0 0 0 0');
+  assert.deepEqual(
+    tilted.open(tilted.project.instances[0]).limits.map(({ key }) => key),
+    ['error.copies'],
+  );
+
+  const workspace = copies('0 1 0 -1 0 0 0 0 1 90 0 0');
+  const [first, second] = workspace.project.instances;
+  workspace.turn(workspace.open(first), 'x');
+  assert.deepEqual(sizesOf(workspace.project), [
+    [60, 30, 40],
+    [30, 60, 40],
+  ]);
+  addTo(workspace, first, createInsert('nfc-25'));
+  const saved = openWorkspace(saveWorkspace(workspace).bytes);
+  assert.deepEqual(sizesOf(saved.project), sizesOf(workspace.project));
+  const [found] = saved.objectsOn(1);
+  assert.equal(found.scene.copies, 2);
+  assert.equal(found.scene.cavities.length, 1);
+  assert.equal(second.objectId, first.objectId);
+});
+
+test('a layer height applies to every piece of a model', () => {
+  const pieces = {
+    meshes: { 1: box(0, 0, 0, 40, 40, 10), 2: box(0, 0, 0, 20, 20, 10) },
+    items: [{ id: 1 }, { id: 2 }],
+  };
+  const workspace = openWorkspace(modelArchive(pieces));
+  for (const instance of workspace.project.instances)
+    addTo(workspace, instance, createInsert('magnet-6x2', { mode: 'closed' }));
+  workspace.setLayers('layer', 0.1);
+  for (const { scene } of workspace.entries) assert.equal(scene.grid.layer, 0.1);
+});
+
+test('explains why a piece of a model cannot be cut', () => {
+  const shared = '<object id="3"><components><component objectid="1"/></components></object>';
+  const twice = modelArchive({
+    meshes: { 1: box(0, 0, 0, 40, 40, 8) },
+    objects: shared,
+    items: [{ id: 1 }, { id: 3 }],
+  });
+  const limitsOf = (archive) =>
+    openWorkspace(archive)
+      .objectsOn(1)
+      .map(({ scene }) => scene.limits.map(({ key }) => key));
+  assert.deepEqual(limitsOf(twice), [['limit.sharedMesh'], ['limit.sharedMesh']]);
+
+  const prusa = (volumes) =>
+    modelArchive({
+      meshes: { 1: box(0, 0, 0, 40, 40, 8) },
+      items: [{ id: 1 }],
+      files: { 'Metadata/Slic3r_PE_model.config': `<config><object id="1">${volumes}</object></config>` },
+    });
+  const part = (first, last, type) =>
+    `<volume firstid="${first}" lastid="${last}"><metadata type="volume" key="volume_type" value="${type}"/></volume>`;
+  assert.deepEqual(limitsOf(prusa(part(0, 5, 'ModelPart') + part(6, 11, 'ParameterModifier'))), [
+    ['limit.prusaVolumes'],
+  ]);
+  const workspace = openWorkspace(prusa(part(0, 11, 'ModelPart')));
+  addTo(workspace, workspace.project.instances[0], createInsert('nfc-25'));
+  const { bytes } = saveWorkspace(workspace);
+  const faces = readProject(bytes).objects.get(`${MODEL}#1`).volumes[0].mesh.index.length / 3;
+  assert.match(fileText(bytes, 'Metadata/Slic3r_PE_model.config'), new RegExp(`lastid="${faces - 1}"`));
+
+  // Two bodies side by side: a pocket has to stay inside one.
+  const bodies = '<object id="4"><components><component objectid="1"/><component objectid="2"/></components></object>';
+  const pair = openWorkspace(
+    modelArchive({
+      meshes: { 1: box(0, 0, 0, 20, 40, 8), 2: box(20, 0, 0, 60, 40, 8) },
+      objects: bodies,
+      items: [{ id: 4 }],
+    }),
+  );
+  const [instance] = pair.project.instances;
+  const entry = addTo(pair, instance, createInsert('nfc-25'));
+  const [left, , , right] = boundsOf(placedVolumes(pair.project, instance, 'normal_part'));
+  entry.insert.x = right - 20;
+  pair.review(entry.scene);
+  assert.ok(saveWorkspace(pair).bytes);
+  entry.insert.x = left + 20;
+  pair.review(entry.scene);
+  assert.throws(() => saveWorkspace(pair), { key: 'error.severalBodies' });
+});
+
+test('reads the plate of Creality Print projects', () => {
+  const area = '0x0,220x0,220x220,0x220';
+  assert.deepEqual(readProject(edit(fixture('mini'), { settings: { printable_area: area } })).settings.bed, [220, 220]);
 });
 
 test('magnet gaps follow the pocket type, unless edited', () => {

@@ -7,7 +7,8 @@ export default {
   'home.drop': 'or drop it anywhere on this page',
   'home.3mf':
     '<b>.3mf</b> projects from Bambu Studio come back with pockets and pauses in place. Colours, supports and settings are kept.',
-  'home.stl': '<b>.stl</b> models come back with the pockets, plus the height where your slicer has to pause.',
+  'home.stl':
+    '<b>.stl</b> and <b>.3mf</b> models from CAD programs come back with the pockets, plus the height where your slicer has to pause.',
   'home.private': 'Everything runs in your browser. Your files are never uploaded.',
   'home.source': 'Source code on GitHub',
   'home.feedback': 'Report a bug or suggest an idea',
@@ -35,10 +36,10 @@ export default {
     'Yes. The safest way is an open pocket: glue the magnet in after printing. In a closed pocket it goes in during the pause, and it can jump onto the metal parts of the print head. Check its polarity, glue it down, let the glue set, and stay until two layers cover it. Magnets are dangerous if swallowed: keep them away from children.',
   'faq.pause': 'My model already has the pocket. Can I add just the pause?',
   'faq.pauseAnswer':
-    'Yes. When you open a model, Inlayer looks for closed pockets, measures them and suggests what fits. One click adds the pause at the right layer. For an STL it tells you the layer.',
+    'Yes. When you open a model, Inlayer looks for closed pockets, measures them and suggests what fits. One click adds the pause at the right layer. For STL files and CAD models it tells you the layer.',
   'faq.slicers': 'Does it work with OrcaSlicer, PrusaSlicer or Cura?',
   'faq.slicersAnswer':
-    'Yes, with STL files. Inlayer cuts the pocket and tells you the height, and you add the pause in your slicer. Check in the preview that the pocket is empty, because a slicer may fill closed holes. Pauses are added for you only in Bambu Studio projects.',
+    'Yes, with STL files or with a 3MF from your CAD program. Inlayer cuts the pocket and tells you the height, and you add the pause in your slicer. Check in the preview that the pocket is empty, because a slicer may fill closed holes. Pauses are added for you only in Bambu Studio projects.',
   'faq.printers': 'Which 3D printers can I use?',
   'faq.printersAnswer':
     'Any printer that can pause at a given layer. Bambu Studio projects use the pause of the printer they were saved for. Open pockets need no pause, so they work on every printer.',
@@ -80,6 +81,7 @@ export default {
   'file.open': 'Open another',
   'file.home': 'Home',
   'file.object': 'Object',
+  'file.unnamed': 'Piece {number}',
   'file.copies': '{name} ({count} copies)',
   'file.sameInserts': 'This object has {count} copies: they all get the same inserts.',
 
@@ -96,6 +98,8 @@ export default {
   'layers.height': 'Layer height',
   'layers.first': 'First layer',
   'layers.hint': 'Slice with these same values, or the pause will land at the wrong height.',
+  'layers.noSettings':
+    'This file has no Bambu Studio settings, so you add the pause in your slicer. To get it already in place, open the file in Bambu Studio, save it as a project and use that.',
   'layers.turnX': 'Turn around X',
   'layers.turnY': 'Turn around Y',
 
@@ -183,6 +187,7 @@ export default {
   'fit.noWall': 'Does not fit: the side wall is too thin',
   'fit.noFloor': 'Does not fit: too little plastic below',
   'fit.noRoof': 'Does not fit: too little plastic above',
+  'fit.layerChange': 'Does not fit: here the layers change height, so the pause would miss',
   'fit.nearMetal': 'Fits, but metal within 10 mm may stop the tag from reading',
   'fit.thinWall': 'Fits, but the side wall is thin',
   'fit.thinFloor': 'Fits, but there is little plastic below',
@@ -229,6 +234,7 @@ export default {
   'action.download': 'Download',
   'action.downloadProject': 'Download the project',
   'action.downloadStl': 'Download the STL',
+  'action.downloadModel': 'Download the model',
   'action.working': 'Working…',
   'action.fixFirst': 'Fix or remove the inserts marked in red first.',
   'action.fixFirstOn': 'Fix or remove the inserts marked in red first: {plates}.',
@@ -253,19 +259,26 @@ export default {
 
   'limit.byObject':
     'This project prints “By object”, where pauses do not work. Only open pockets are available, unless you switch to “By layer” in Bambu Studio.',
+  'limit.layerChange':
+    'At a height of {from} mm, the layers of “{object}” go from {layer} to {height} mm. On this plate, closed pockets have to stay below that.',
   'limit.variableLayers':
-    'This project uses variable layer height. Only open pockets are available, unless you reset it in Bambu Studio.',
+    'At a height of {from} mm, the layers of “{object}” go from {layer} to {height} mm. On this plate only open pockets are available, unless you reset the layers in Bambu Studio.',
+  'limit.unknownLayers':
+    'The layer heights of this project could not be read. Only open pockets are available, unless you reset them in Bambu Studio.',
   'limit.raft': 'This model prints on a raft. Only pockets open at the top are available.',
   'limit.offPlate': 'This object is not on a plate. Move it onto one in Bambu Studio and save again.',
   'limit.oldFormat': 'This project was saved in an old format. Open it in Bambu Studio and save it again.',
+  'limit.sharedMesh':
+    'This piece appears more than once in the file, so a pocket would end up in every copy. Open it in Bambu Studio and save it as a project, or export this piece as an STL.',
+  'limit.prusaVolumes':
+    'This PrusaSlicer project has modifiers or several volumes in one object. Export the model as an STL and use that.',
   'limit.floating': 'This object does not touch the plate. Lay it down in Bambu Studio and save again.',
 
-  'error.fileType': 'Open a Bambu Studio project (.3mf) or an .stl file.',
+  'error.fileType': 'Open a .3mf or .stl file.',
   'error.unreadable': 'This file could not be read. If it is a project, save it again in Bambu Studio.',
   'error.zip': 'This file could not be opened: it is not a valid .3mf.',
   'error.noModel': 'There is no model in this .3mf.',
-  'error.notProject':
-    'This .3mf is not a Bambu Studio project. Open it in Bambu Studio, choose a printer and a filament, and save it as a project.',
+  'error.severalBodies': 'The pocket would cross two bodies of the model. Move the insert inside one of them.',
   'error.nothingToEdit':
     'There is nothing to edit in this file. If it is already sliced (.gcode.3mf), open the original project instead.',
   'error.missingFile': 'The project is incomplete: {file} is missing.',

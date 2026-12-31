@@ -1,3 +1,4 @@
+import { turnObject } from './bed.js';
 import { fillCavity, findCavities } from './cavities.js';
 import { buildMaterial } from './material.js';
 import { invert, multiply, transformPoint } from './matrix.js';
@@ -26,7 +27,9 @@ const copiesOf = (project, { objectId }) =>
 function readCavities(project, instance, material, grid) {
   const plates = [...new Set(copiesOf(project, instance).map(({ plate }) => plate))];
   const pauses = plates.map((plate) => pauseHeights(project, plate));
-  const cavities = findCavities(material, grid).sort((a, b) => a.pauseLayer - b.pauseLayer);
+  const cavities = findCavities(material, grid)
+    .filter(({ pauseLayer }) => pauseLayer <= grid.lastPause)
+    .sort((a, b) => a.pauseLayer - b.pauseLayer);
   return cavities.map((cavity) => {
     const lid = grid.top(cavity.pauseLayer);
     const isInTime = (z) => z < lid + 0.01 && z > lid - grid.layer - 0.01;
@@ -77,9 +80,9 @@ export class Workspace {
     const limits = readLimits(project, instance, material);
     const allowedModes = POCKET_TYPES.filter((mode) => !limits.some(({ rules }) => rules.includes(mode)));
     const cavities = allowedModes.includes('closed') ? readCavities(project, instance, material, grid) : [];
-    const { name } = project.objects.get(instance.objectId);
+    const { name, number } = project.objects.get(instance.objectId);
     const copies = Math.max(1, copiesOf(project, instance).length);
-    const scene = { name, instance, copies, material, grid, limits, allowedModes, cavities };
+    const scene = { name, number, instance, copies, material, grid, limits, allowedModes, cavities };
     this.#scenes.set(instance.objectId, scene);
     return scene;
   }
@@ -177,12 +180,25 @@ export class Workspace {
     for (const entry of entries) Object.assign(entry, reviewInsert(entry, entries, material, grid));
   }
 
+  /** Turns an object of a model. Its pockets would end up askew, so its inserts are removed. */
+  turn({ instance }, axis) {
+    this.entries = this.entries.filter(({ scene }) => scene.instance.objectId !== instance.objectId);
+    this.#scenes.delete(instance.objectId);
+    turnObject(this.project, instance, axis);
+    return this.open(instance);
+  }
+
   /** Changes a layer height of the project. Inserts stay at the same height, as close as the new layers allow. */
-  setLayers(scene, id, value) {
+  setLayers(id, value) {
+    this.project.settings[id] = value;
+    for (const scene of this.#scenes.values()) this.#followLayers(scene);
+  }
+
+  #followLayers(scene) {
     const { project } = this;
     const before = scene.grid;
-    project.settings[id] = value;
     scene.grid = layerGrid(project, scene.instance);
+    scene.material ??= buildMaterial(project, scene.instance);
     scene.cavities = readCavities(project, scene.instance, scene.material, scene.grid);
     const reach = before.layer + scene.grid.layer;
     for (const entry of this.entriesOf(scene)) {
@@ -222,8 +238,9 @@ export class Workspace {
 
   /** Inserts by object, as embedInserts takes them. */
   groups() {
-    return [...Map.groupBy(this.entries, ({ scene }) => scene)].map(([{ instance }, entries]) => ({
+    return [...Map.groupBy(this.entries, ({ scene }) => scene)].map(([{ instance, material }, entries]) => ({
       instance,
+      material,
       entries,
     }));
   }

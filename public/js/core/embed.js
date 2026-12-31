@@ -1,8 +1,9 @@
 import { strFromU8, strToU8, zipSync } from '../../vendor/fflate.js';
+import { FILES } from './archive.js';
 import { UserError } from './errors.js';
 import { invert, multiply, translation } from './matrix.js';
 import { pauseLayers } from './pocket.js';
-import { FILES, layerGrid, PAUSE, restrictions } from './project.js';
+import { layerGrid, PAUSE, restrictions } from './project.js';
 import { footprint, prism } from './shapes.js';
 import { attributes, elements, escape } from './xml.js';
 
@@ -128,6 +129,7 @@ function prepareObject(project, { instance, entries }) {
   if (blocked) throw new UserError(blocked.key);
 
   const grid = layerGrid(project, instance);
+  if (entries.some(({ pocket }) => pocket.pauseLayer > grid.lastPause)) throw new UserError('fit.layerChange');
   const parts = entries.flatMap((entry) => pocketParts(entry, instance, grid));
   for (const { transform } of parts) checkCopies(copies, transform);
   const plates = [...new Set(copies.map(({ plate }) => plate))].filter((plate) => plate !== null);

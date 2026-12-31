@@ -2,10 +2,11 @@ import { fillCavity } from './core/cavities.js';
 import { embedInserts } from './core/embed.js';
 import { UserError } from './core/errors.js';
 import { findSpot, nearestSpot } from './core/placement.js';
+import { carveModel } from './core/model.js';
 import { pocketNeeds, RECOMMENDED } from './core/pocket.js';
 import { changeMode, createInsert } from './core/presets.js';
 import { readProject } from './core/project.js';
-import { carveStl, readStl, turnModel } from './core/stl.js';
+import { carveStl, readStl } from './core/stl.js';
 import { toCopy, Workspace } from './core/workspace.js';
 import { chooseLanguage, detectLanguage, formatLength, formatNumber, language, t } from './i18n/index.js';
 import { byId, saveFile } from './ui/dom.js';
@@ -14,6 +15,7 @@ import { insertName, plateName } from './ui/labels.js';
 import { FIELDS, isProjectField, renderOverview, renderPanel, showField, showOutcome } from './ui/panel.js';
 
 const MAX_AUTO_MOVE = 6;
+const REDRAW_INTERVAL = 250;
 
 /** `scene` is the object being edited. `selected` is null while the next insert, `draft`, is waiting for a place. */
 const state = {
@@ -258,7 +260,7 @@ function onFieldInput(id) {
   byId(id).setAttribute('aria-invalid', String(!isValid));
   if (!isValid) return;
   if (isProjectField(id)) {
-    state.workspace.setLayers(state.scene, id, value);
+    state.workspace.setLayers(id, value);
     if (!state.workspace.entries.includes(state.selected)) state.selected = null;
   } else currentInsert()[id] = value;
   update();
@@ -298,12 +300,16 @@ async function readOtherObjects() {
   const rest = workspace.unread();
   state.isReading = rest.length > 0;
   if (rest.length) renderFindings();
+  let drawn = performance.now();
   for (const [i, instance] of rest.entries()) {
     await new Promise((resolve) => setTimeout(resolve, 15));
     if (state.workspace !== workspace) return;
     workspace.read(instance);
     state.isReading = i < rest.length - 1;
-    if (workspace.objectsOn(state.plate).some(({ objectId }) => objectId === instance.objectId)) drawInserts();
+    // Projects can have hundreds of objects, so the page is not drawn again for each one.
+    if (state.isReading && performance.now() - drawn < REDRAW_INTERVAL) continue;
+    drawn = performance.now();
+    drawInserts();
     renderFindings();
   }
 }
@@ -387,11 +393,14 @@ function buildOutput() {
     return { name: `${base}.3mf`, ...embedInserts(project, groups) };
   }
 
-  const { bytes, pauses } = carveStl(project, scene.material, withNames(entries));
-  // An STL cannot hold the pause, so its layer goes in the file name.
+  const isStl = project.kind === 'stl';
+  const { bytes, pauses } = isStl
+    ? carveStl(project, scene.material, entries)
+    : carveModel(project, workspace.groups());
+  // These files cannot hold the pause, so its layer goes in the name.
   const pause = pauses.length ? ` - ${t('output.pause', { layers: pauses.join(' + ') })}` : '';
   const layer = pauses.length ? ` (${formatLength(scene.grid.layer, 2)})` : '';
-  return { name: `${base}${pause}${layer}.stl`, bytes };
+  return { name: `${base}${pause}${layer}${isStl ? '.stl' : '.3mf'}`, bytes };
 }
 
 function download() {
@@ -567,9 +576,8 @@ function listen() {
   }
   for (const axis of ['x', 'y']) {
     onClick(`turn-${axis}`, () => {
-      turnModel(state.workspace.project, axis);
-      state.workspace = new Workspace(state.workspace.project);
-      openObject(state.scene.instance);
+      const { instance } = state.workspace.turn(state.scene, axis);
+      openObject(instance);
     });
   }
 

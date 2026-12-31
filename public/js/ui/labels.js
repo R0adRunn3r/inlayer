@@ -15,7 +15,8 @@ export const COLOURS = {
 export const plateName = ({ id, name }) => name || t('plates.name', { number: id });
 
 /** Object names often end with the name of the file they came from. */
-export const objectName = ({ name }) => name.replace(/\.(stl|step|stp|obj|3mf)$/i, '');
+export const objectName = ({ name, number }) =>
+  name.replace(/\.(stl|step|stp|obj|3mf)$/i, '') || t('file.unnamed', { number });
 
 /** A message written as 'singular | plural', in the form that suits a number. */
 export const counted = (key, count, vars) => t(key, { count, ...vars }).split(' | ')[count === 1 ? 0 : 1];

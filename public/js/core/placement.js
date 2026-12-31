@@ -165,7 +165,7 @@ function* candidateLevels(material, grid, needs, others, floorLayers) {
 
 function floorRange(material, grid, needs) {
   const lowest = skinLayers(grid);
-  const highest = layerCount(material, grid) - needs.layers - lowest;
+  const highest = Math.min(layerCount(material, grid) - lowest, grid.lastPause - 1) - needs.layers;
   return Array.from({ length: Math.max(0, highest - lowest + 1) }, (_, i) => lowest + i);
 }
 
